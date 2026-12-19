@@ -21,5 +21,12 @@ mono_crash.*.json
 
 # Export outputs
 *.exe
+*.apk
+*.aab
+build/
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
+
+# Android signing secrets (never commit keystores)
+*.keystore
+*.jks

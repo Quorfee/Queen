@@ -3,17 +3,22 @@ class_name BoardView
 extends Control
 
 ## Tap-first interactive 42-Nome hex board renderer.
-## Supports both Android touch (tap, drag pan) and Windows desktop (click, wheel zoom, right/middle drag).
+## Supports Android multi-touch (tap, 1-finger pan, 2-finger pinch zoom)
+## and Windows desktop (click, wheel zoom, drag pan).
 
 signal nome_selected(nome_id: StringName)
 signal attack_requested(from_id: StringName, to_id: StringName)
+signal fortify_requested(from_id: StringName, to_id: StringName)
 
 const SQRT3 := 1.7320508075688772
+const TAP_SLOP_PX := 14.0
 
 var state: TurnState = null
 var dark_mode: bool = false
 var selected_nome_id: StringName = &""
 var valid_targets: Array[StringName] = []
+var fortify_targets: Array[StringName] = []
+var fortify_mode: bool = false
 
 var _hex_radius: float = 38.0
 var _zoom: float = 1.0
@@ -22,12 +27,34 @@ var _dragging: bool = false
 var _drag_moved: bool = false
 var _drag_start: Vector2 = Vector2.ZERO
 var _pan_start: Vector2 = Vector2.ZERO
-var _hex_centers: Dictionary = {} # StringName -> Vector2 (screen space)
+var _hex_centers: Dictionary = {} # StringName -> Vector2
+
+# Multi-touch tracking for Android pinch-to-zoom & pan
+var _touches: Dictionary = {} # int -> Vector2
+var _pinch_start_dist: float = 0.0
+var _pinch_start_zoom: float = 1.0
+var _touch_moved: bool = false
+
+# Expanding ring feedback (matches animated emblem pulse)
+var _flash_nome_id: StringName = &""
+var _flash_timer: float = 0.0
+var _pulse_phase: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	resized.connect(queue_redraw)
+
+func _process(delta: float) -> void:
+	var needs_redraw := false
+	if not valid_targets.is_empty() or not fortify_targets.is_empty():
+		_pulse_phase = fmod(_pulse_phase + delta * 3.0, TAU)
+		needs_redraw = true
+	if _flash_timer > 0.0:
+		_flash_timer = maxf(0.0, _flash_timer - delta)
+		needs_redraw = true
+	if needs_redraw:
+		queue_redraw()
 
 func set_state(new_state: TurnState) -> void:
 	state = new_state
@@ -37,9 +64,16 @@ func set_dark_mode(enabled: bool) -> void:
 	dark_mode = enabled
 	queue_redraw()
 
-func set_selection(nome_id: StringName, targets: Array[StringName]) -> void:
+func set_selection(nome_id: StringName, attack_list: Array[StringName], fortify_list: Array[StringName] = [], is_fortify: bool = false) -> void:
 	selected_nome_id = nome_id
-	valid_targets = targets
+	valid_targets = attack_list
+	fortify_targets = fortify_list
+	fortify_mode = is_fortify
+	queue_redraw()
+
+func flash_nome(nome_id: StringName) -> void:
+	_flash_nome_id = nome_id
+	_flash_timer = 0.65
 	queue_redraw()
 
 func reset_camera() -> void:
@@ -48,11 +82,64 @@ func reset_camera() -> void:
 	queue_redraw()
 
 func adjust_zoom(delta_factor: float) -> void:
-	_zoom = clampf(_zoom * delta_factor, 0.65, 2.4)
+	_zoom = clampf(_zoom * delta_factor, 0.70, 2.50)
+	_clamp_pan()
 	queue_redraw()
+
+func _clamp_pan() -> void:
+	var max_pan := size * 0.55 * _zoom
+	_pan_offset.x = clampf(_pan_offset.x, -max_pan.x, max_pan.x)
+	_pan_offset.y = clampf(_pan_offset.y, -max_pan.y, max_pan.y)
 
 func _gui_input(event: InputEvent) -> void:
 	if state == null:
+		return
+
+	# Android native multi-touch gestures
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touches[st.index] = st.position
+			if _touches.size() == 1:
+				_touch_moved = false
+				_drag_start = st.position
+				_pan_start = _pan_offset
+			elif _touches.size() == 2:
+				_touch_moved = true
+				var pts := _touches.values()
+				_pinch_start_dist = maxf(1.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+				_pinch_start_zoom = _zoom
+		else:
+			var was_single_tap: bool = (_touches.size() == 1 and not _touch_moved)
+			_touches.erase(st.index)
+			if was_single_tap:
+				_handle_tap(st.position)
+		accept_event()
+		return
+
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _touches.size() == 1:
+			var delta: Vector2 = sd.position - _drag_start
+			if delta.length() > TAP_SLOP_PX:
+				_touch_moved = true
+			if _touch_moved:
+				_pan_offset = _pan_start + delta
+				_clamp_pan()
+				queue_redraw()
+		elif _touches.size() >= 2:
+			_touch_moved = true
+			var pts := _touches.values()
+			var cur_dist: float = maxf(1.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+			_zoom = clampf(_pinch_start_zoom * (cur_dist / _pinch_start_dist), 0.70, 2.50)
+			_clamp_pan()
+			queue_redraw()
+		accept_event()
+		return
+
+	# Desktop mouse input (ignored while active native touches exist)
+	if not _touches.is_empty():
 		return
 
 	if event is InputEventMouseButton:
@@ -79,10 +166,11 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
 		var delta: Vector2 = mm.position - _drag_start
-		if delta.length() > 10.0:
+		if delta.length() > TAP_SLOP_PX:
 			_drag_moved = true
 		if _drag_moved:
 			_pan_offset = _pan_start + delta
+			_clamp_pan()
 			queue_redraw()
 		accept_event()
 
@@ -91,13 +179,18 @@ func _handle_tap(pos: Vector2) -> void:
 	if hit_id == &"":
 		selected_nome_id = &""
 		valid_targets.clear()
+		fortify_targets.clear()
 		nome_selected.emit(&"")
 		queue_redraw()
 		return
 
-	if selected_nome_id != &"" and hit_id in valid_targets:
-		attack_requested.emit(selected_nome_id, hit_id)
-		return
+	if selected_nome_id != &"":
+		if fortify_mode and hit_id in fortify_targets:
+			fortify_requested.emit(selected_nome_id, hit_id)
+			return
+		if not fortify_mode and hit_id in valid_targets:
+			attack_requested.emit(selected_nome_id, hit_id)
+			return
 
 	nome_selected.emit(hit_id)
 
@@ -160,13 +253,14 @@ func _draw() -> void:
 	var r: float = _hex_radius * _zoom
 	var font := ThemeDB.fallback_font
 	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
+	var pulse_scale: float = 0.68 + 0.07 * sin(_pulse_phase)
 
-	# 1. Draw subtle compass/region header labels
-	var label_size := clampi(int(r * 0.34), 10, 16)
+	# 1. Compass / region markers
+	var label_size := clampi(int(r * 0.34), 10, 15)
 	draw_string(font, Vector2(14, 22), "LOWER EGYPT / DELTA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
-	draw_string(font, Vector2(14, size.y - 12), "UPPER EGYPT / NUBIA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
+	draw_string(font, Vector2(14, size.y - 10), "UPPER EGYPT / NUBIA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
 
-	# 2. Draw all hexes
+	# 2. Draw hex tiles
 	for nome_id in state.nomes:
 		if not _hex_centers.has(nome_id):
 			continue
@@ -175,35 +269,37 @@ func _draw() -> void:
 		var pts := _hex_polygon(center, r * 0.94)
 
 		if BoardGenerator.is_impassable(nome):
-			# Impassable Desert / Swamp rendered with hatched two-tone texture
 			draw_colored_polygon(pts, ThemePalette.surface(dark_mode))
 			_draw_hatch(center, r * 0.62, muted_col, nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP)
-			_draw_polyline_closed(pts, muted_col, 1.5)
+			_draw_polyline_closed(pts, muted_col, 1.4)
 			continue
 
 		var fill := ThemePalette.faction_fill(nome.owner_id, dark_mode)
 		var txt_col := ThemePalette.faction_text(nome.owner_id, dark_mode)
 		draw_colored_polygon(pts, fill)
 
-		# Nile border wave indicator along inner rim
+		# Nile border inner rim (thickened during Akhet inundation)
 		if nome.is_nile_border:
-			var nile_width: float = 3.2 if season == SeasonConfig.Season.AKHET else 1.8
+			var nile_width: float = 3.2 if season == SeasonConfig.Season.AKHET else 1.7
 			var inner_pts := _hex_polygon(center, r * 0.80)
 			_draw_polyline_closed(inner_pts, txt_col.lerp(fill, 0.45), nile_width)
 
-		# Outer hex border
-		var border_w: float = 2.0
+		# Outer border
+		var border_w: float = 1.9
 		if nome_id == selected_nome_id:
-			border_w = 4.2
-		elif nome_id in valid_targets:
+			border_w = 4.4
+		elif (not fortify_mode and nome_id in valid_targets) or (fortify_mode and nome_id in fortify_targets):
 			border_w = 3.4
 		_draw_polyline_closed(pts, ink_col, border_w)
 
-		# Target highlight ring for valid attack targets
-		if nome_id in valid_targets:
-			draw_arc(center, r * 0.72, 0.0, TAU, 24, txt_col, 2.2, true)
+		# Target pulse ring (attack = solid pulsing ring, fortify = inner hex frame)
+		if not fortify_mode and nome_id in valid_targets:
+			draw_arc(center, r * pulse_scale, 0.0, TAU, 24, txt_col, 2.3, true)
+		elif fortify_mode and nome_id in fortify_targets:
+			var fort_pts := _hex_polygon(center, r * pulse_scale)
+			_draw_polyline_closed(fort_pts, txt_col, 2.3)
 
-		# Religious temple diamond pip at top of hex
+		# Religious site diamond pip
 		if nome.is_religious_site:
 			var d_c := center + Vector2(0, -r * 0.58)
 			var ds := r * 0.13
@@ -212,20 +308,27 @@ func _draw() -> void:
 				d_c + Vector2(0, ds), d_c + Vector2(-ds, 0)
 			]), txt_col)
 
-		# Troop count centered prominently
+		# Border nation small square marker on bottom-left
+		if nome.border_nation_id != &"":
+			var b_pos := center + Vector2(-r * 0.42, r * 0.34)
+			var bs := maxf(3.0, r * 0.10)
+			draw_rect(Rect2(b_pos - Vector2(bs, bs) * 0.5, Vector2(bs, bs)), txt_col, false, 1.5)
+
+		# Troop count
 		var troop_font_size := clampi(int(r * 0.50), 11, 24)
 		var troop_str := str(nome.troops)
 		var t_size := font.get_string_size(troop_str, HORIZONTAL_ALIGNMENT_CENTER, -1, troop_font_size)
 		draw_string(font, center + Vector2(-t_size.x * 0.5, t_size.y * 0.25), troop_str, HORIZONTAL_ALIGNMENT_LEFT, -1, troop_font_size, txt_col)
 
-		# Faction sigil (I..IV) & abbreviated name when zoom permits
+		# Faction sigil
 		var sigil := ThemePalette.faction_sigil(nome.owner_id)
 		if sigil != "":
 			var sig_size := clampi(int(r * 0.28), 8, 13)
 			var s_dim := font.get_string_size(sigil, HORIZONTAL_ALIGNMENT_CENTER, -1, sig_size)
 			draw_string(font, center + Vector2(-s_dim.x * 0.5, r * 0.56), sigil, HORIZONTAL_ALIGNMENT_LEFT, -1, sig_size, txt_col)
 
-		if r >= 28.0:
+		# Abbreviated Nome label
+		if r >= 27.0:
 			var nm_size := clampi(int(r * 0.23), 7, 11)
 			var short_name := nome.display_name.left(8)
 			var n_dim := font.get_string_size(short_name, HORIZONTAL_ALIGNMENT_CENTER, -1, nm_size)
@@ -235,8 +338,16 @@ func _draw() -> void:
 		if nome.owner_id >= 0 and (nome.granary <= 20 or nome.farmers < 40):
 			draw_circle(center + Vector2(r * 0.42, r * 0.36), maxf(3.0, r * 0.10), txt_col)
 
-	# 3. Draw Nile River spine connecting fertile Nile Nomes north-to-south
+	# 3. Nile River spine
 	_draw_nile_hint(r, ink_col, bg_col, season == SeasonConfig.Season.AKHET)
+
+	# 4. Heroic expanding shockwave ring on combat / monument / fortify event
+	if _flash_timer > 0.0 and _hex_centers.has(_flash_nome_id):
+		var progress: float = 1.0 - (_flash_timer / 0.65)
+		var ring_r: float = r * (0.45 + progress * 0.95)
+		var ring_col := ink_col
+		ring_col.a = clampf(1.0 - progress, 0.0, 1.0)
+		draw_arc(_hex_centers[_flash_nome_id], ring_r, 0.0, TAU, 32, ring_col, 3.2, true)
 
 func _draw_nile_hint(r: float, ink_col: Color, bg_col: Color, flooded: bool) -> void:
 	var spine: Array[StringName] = [
@@ -249,13 +360,13 @@ func _draw_nile_hint(r: float, ink_col: Color, bg_col: Color, flooded: bool) -> 
 			pts.append(_hex_centers[id])
 	if pts.size() >= 2:
 		var river_col := ink_col.lerp(bg_col, 0.55)
-		river_col.a = 0.45 if flooded else 0.24
+		river_col.a = 0.48 if flooded else 0.24
 		draw_polyline(pts, river_col, maxf(2.5, r * (0.14 if flooded else 0.08)), true)
 
 func _hex_polygon(center: Vector2, radius: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in range(6):
-		var angle: float = deg_to_rad(60.0 * float(i) - 30.0) # Pointy-top
+		var angle: float = deg_to_rad(60.0 * float(i) - 30.0)
 		pts.append(center + Vector2(cos(angle), sin(angle)) * radius)
 	return pts
 

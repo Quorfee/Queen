@@ -14,6 +14,9 @@ func _initialize() -> void:
 	_test_deities_and_seasons()
 	_test_board_topology()
 	_test_akhet_inundation_lock()
+	_test_fortify_and_monuments()
+	_test_story_director()
+	_test_google_play_adapter_offline()
 	_test_determinism()
 	_test_storage_roundtrip()
 
@@ -30,7 +33,6 @@ func _test_deities_and_seasons() -> void:
 	var seasons := DeityRegistry.load_seasons()
 	_assert_true(seasons.size() == 3, "Loaded all 3 Nile seasons (%d)" % seasons.size())
 
-	# Ensure template immutability
 	var ra_copy := DeityRegistry.instantiate_deity(&"ra")
 	ra_copy.attack_roll_mod = 99
 	var ra_fresh := DeityRegistry.instantiate_deity(&"ra")
@@ -42,7 +44,6 @@ func _test_board_topology() -> void:
 	_assert_true(playable.size() == 42, "Board has exactly 42 playable Nomes (%d)" % playable.size())
 	_assert_true(nomes.size() == 48, "Board has 48 total hexes including 6 blockers (%d)" % nomes.size())
 
-	# Check strict adjacency symmetry
 	var sym_ok := true
 	for id_a in nomes:
 		var a: NomeData = nomes[id_a]
@@ -52,7 +53,6 @@ func _test_board_topology() -> void:
 				sym_ok = false
 	_assert_true(sym_ok, "Hex adjacency graph is strictly symmetric")
 
-	# Check single connected component across all 42 playable Nomes
 	var visited: Dictionary = {}
 	var queue: Array[StringName] = [&"memphis"]
 	visited[&"memphis"] = true
@@ -79,7 +79,6 @@ func _test_akhet_inundation_lock() -> void:
 	rng.seed = 77
 	var state := MatchSimulator.create_match_state(lineup, rng)
 
-	# Force a Nile-border Nome ownership and test Akhet vs Peret
 	var memphis: NomeData = state.nomes[&"memphis"]
 	var giza: NomeData = state.nomes[&"giza"]
 	memphis.owner_id = 0
@@ -94,6 +93,56 @@ func _test_akhet_inundation_lock() -> void:
 	state.week = 22 # Peret
 	var peret_check := MatchSimulator.can_attack(state, &"memphis", &"giza", 0)
 	_assert_true(peret_check["ok"], "Peret season allows attacks from Nile-border Nomes")
+
+func _test_fortify_and_monuments() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"amun"),
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"seth"),
+		DeityRegistry.instantiate_deity(&"osiris"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+	var memphis: NomeData = state.nomes[&"memphis"]
+	var giza: NomeData = state.nomes[&"giza"]
+	memphis.owner_id = 0
+	memphis.troops = 8
+	giza.owner_id = 0
+	giza.troops = 3
+
+	var fort := MatchSimulator.fortify_troops(state, &"memphis", &"giza", 0, 4)
+	_assert_true(fort["ok"] and memphis.troops == 4 and giza.troops == 7, "Fortify moves troops between adjacent friendly Nomes")
+
+	var second_fort := MatchSimulator.fortify_troops(state, &"giza", &"memphis", 0, 2)
+	_assert_true(not second_fort["ok"], "Fortify is limited to once per turn")
+
+	state.players[0]["treasury"] = 40
+	var mon := MatchSimulator.build_monument(state, 0, &"memphis")
+	_assert_true(mon["ok"] and int(state.players[0]["monuments"]) == 1, "Monumental Work builds on sacred religious site")
+
+func _test_story_director() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"isis"),
+		DeityRegistry.instantiate_deity(&"horus"),
+		DeityRegistry.instantiate_deity(&"bastet"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+	var ev := StoryDirector.evaluate_pending_event(state, [])
+	_assert_true(not ev.is_empty() and ev["id"] == &"coronation", "StoryDirector triggers Coronation decree at Story Mode start")
+
+	var gold_before: int = int(state.players[0]["treasury"])
+	StoryDirector.apply_choice(state, "granaries")
+	_assert_true(int(state.players[0]["treasury"]) == gold_before + 20, "StoryDirector decree choice applies treasury & granary bonus")
+
+func _test_google_play_adapter_offline() -> void:
+	var adapter := GooglePlayStoreAdapter.new()
+	_assert_true(not adapter.is_store_available(), "GooglePlayStoreAdapter degrades cleanly to offline off-Android")
+	var platform_adapter := GooglePlayStoreAdapter.create_for_current_platform()
+	_assert_true(platform_adapter != null and platform_adapter.query_entitlements().is_empty(), "Store adapter factory returns valid offline-safe adapter")
 
 func _test_determinism() -> void:
 	var seasons := DeityRegistry.load_seasons()

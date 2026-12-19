@@ -1,0 +1,34 @@
+name: Godot Headless CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  headless-verify:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.8-stable
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} (Linux x86_64)
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+          "$HOME/.local/bin/godot" --version
+
+      - name: Import Godot project
+        run: "$HOME/.local/bin/godot" --headless --path . --import
+
+      - name: Run simulation determinism & topology tests
+        run: "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_sim_determinism.gd
+
+      - name: Run UI scene & portrait/landscape smoke tests
+        run: "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_ui_smoke.gd

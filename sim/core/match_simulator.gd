@@ -42,6 +42,9 @@ static func create_match_state(
 			"rerolls_left": deity_copy.rerolls_per_turn,
 			"eliminated": false,
 			"famines": 0,
+			"monuments": 0,
+			"fortifies_left": 1,
+			"story_events_seen": [],
 		})
 
 	# Shuffle starting quadrants deterministically via rng to prevent fixed-seat geography bias.
@@ -99,6 +102,7 @@ static func begin_player_turn(state: TurnState, player_idx: int, seasons: Dictio
 	var deity: DeityData = player["deity"]
 	var season_cfg: SeasonConfig = get_season_config(state.week, seasons)
 	player["rerolls_left"] = deity.rerolls_per_turn
+	player["fortifies_left"] = 1
 
 	var owned: Array[NomeData] = get_owned_nomes(state, player_idx)
 	if owned.is_empty():
@@ -197,6 +201,57 @@ static func improve_granary(state: TurnState, player_idx: int, nome_id: StringNa
 	nome.farmers = mini(120, nome.farmers + int(round(10.0 * deity.farmer_recovery_mult)))
 	nome.unrest = maxf(0.0, nome.unrest - 0.12)
 	return {"ok": true, "cost": cost}
+
+static func build_monument(state: TurnState, player_idx: int, nome_id: StringName) -> Dictionary:
+	if not state.nomes.has(nome_id):
+		return {"ok": false, "reason": "Unknown Nome."}
+	var nome: NomeData = state.nomes[nome_id]
+	if nome.owner_id != player_idx:
+		return {"ok": false, "reason": "You do not control %s." % nome.display_name}
+	if not nome.is_religious_site:
+		return {"ok": false, "reason": "Monuments require a sacred religious site."}
+	var player: Dictionary = state.players[player_idx]
+	var deity: DeityData = player["deity"]
+	var cost: int = maxi(12, int(round(24.0 * deity.improvement_cost_mult)))
+	if int(player.get("treasury", 0)) < cost:
+		return {"ok": false, "reason": "Need %d gold to raise a monument (have %d)." % [cost, int(player.get("treasury", 0))]}
+	player["treasury"] = int(player["treasury"]) - cost
+	player["monuments"] = int(player.get("monuments", 0)) + 1
+	player["reinforcements"] = int(player.get("reinforcements", 0)) + 2
+	nome.religious_value += 3
+	for owned in get_owned_nomes(state, player_idx):
+		owned.unrest = maxf(0.0, owned.unrest - 0.15)
+	return {"ok": true, "cost": cost, "monuments": int(player["monuments"])}
+
+static func can_fortify(state: TurnState, from_id: StringName, to_id: StringName, player_idx: int) -> Dictionary:
+	if not state.nomes.has(from_id) or not state.nomes.has(to_id):
+		return {"ok": false, "reason": "Unknown Nome."}
+	if int(state.players[player_idx].get("fortifies_left", 0)) <= 0:
+		return {"ok": false, "reason": "Already fortified once this turn."}
+	var src: NomeData = state.nomes[from_id]
+	var dst: NomeData = state.nomes[to_id]
+	if src.owner_id != player_idx or dst.owner_id != player_idx:
+		return {"ok": false, "reason": "Both Nomes must be under your banner to fortify."}
+	if from_id == to_id or not (to_id in src.neighbors):
+		return {"ok": false, "reason": "%s is not adjacent to %s." % [dst.display_name, src.display_name]}
+	if src.troops < 2:
+		return {"ok": false, "reason": "Need at least 2 troops to relocate garrisons."}
+	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
+	if season == SeasonConfig.Season.AKHET and src.is_nile_border:
+		return {"ok": false, "reason": "Akhet inundation locks Nile crossings from %s." % src.display_name}
+	return {"ok": true, "reason": ""}
+
+static func fortify_troops(state: TurnState, from_id: StringName, to_id: StringName, player_idx: int, amount: int) -> Dictionary:
+	var check := can_fortify(state, from_id, to_id, player_idx)
+	if not check["ok"]:
+		return check
+	var src: NomeData = state.nomes[from_id]
+	var dst: NomeData = state.nomes[to_id]
+	var moved: int = clampi(amount, 1, src.troops - 1)
+	src.troops -= moved
+	dst.troops += moved
+	state.players[player_idx]["fortifies_left"] = int(state.players[player_idx].get("fortifies_left", 1)) - 1
+	return {"ok": true, "moved": moved, "from": from_id, "to": to_id}
 
 static func forge_border_pact(state: TurnState, player_idx: int, border_nation_id: StringName, is_stealth: bool, rng: RandomNumberGenerator) -> Dictionary:
 	if border_nation_id == &"":

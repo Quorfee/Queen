@@ -8,19 +8,22 @@ Turn-based, hex-grid *Risk*-inspired strategy game set in ancient Egypt, built o
   - `docs/01-game-design-and-rules.md` — 42-Nome topology, 12 deities, Akhet/Peret/Shemu inundation loop, stealth pacts, Story Mode.
   - `docs/02-architecture-and-portability.md` — Godot 4 hex architecture, offline AI tiers, save/replay boundaries, store adapters.
   - `docs/03-handoff-matrix.md` — Ownership, interfaces, acceptance criteria, and branch conventions.
+  - `docs/04-android-build-and-play.md` — Android keystore backup, debug APK sideload, and signed Google Play `.aab` runbook.
 - `branding/` — Official two-tone icons, animated emblem, banners, splash screens, and `branding/branding.md`.
+- `export_presets.cfg` & `scripts/export_android.sh` — Android (Google Play `.aab` & Debug `.apk`) and Windows export presets with env-injected external keystore signing.
+- `.github/workflows/godot-ci.yml` — Headless Godot 4 CI running determinism and UI smoke tests on push/PR.
 - `sim/` — Headless, deterministic simulation core (zero scene-tree rendering dependencies):
   - `sim/schema/` — `DeityData`, `NomeData`, `SeasonConfig`, `StealthPact`, `TurnState`.
-  - `sim/core/` — `DeityRegistry`, `BoardGenerator` (42 playable Nomes + 6 impassable terrain blockers), `MatchSimulator`.
+  - `sim/core/` — `DeityRegistry`, `BoardGenerator` (42 playable Nomes + 6 impassable terrain blockers), `MatchSimulator` (combat, fortify, monuments, pacts, seasonal economy), `StoryDirector` (Queen Hatshepsut narrative decrees).
   - `sim/ai/ai_controller.gd` — Easy / Moderate / Hard offline AI scoring loop.
   - `sim/data/deities/` — All 12 patron deity `.tres` resources (`ra`, `amun`, `osiris`, `isis`, `horus`, `anubis`, `seth`, `thoth`, `hathor`, `maat`, `sekhmet`, `bastet`).
   - `sim/data/seasons/` — `akhet.tres`, `peret.tres`, `shemu.tres`.
-  - `sim/adapters/` — `StorageAdapter` (`user://` local saves & JSONL turn logs) and swappable `StoreAdapter` interface.
+  - `sim/adapters/` — `StorageAdapter` (`user://` local saves & JSONL turn logs), `StoreAdapter`, and `GooglePlayStoreAdapter` (offline-safe Android Play Billing binding).
 - `scenes/` & `ui/` — Playable two-tone UI vertical slice:
   - `ui/theme_palette.gd` — Strict Pale Cream / Dark Espresso theme generator with Light/Dark mode swap.
   - `scenes/main.tscn` & `scenes/main.gd` — Title screen with Quorfee branding lockup, Story Mode / Skirmish setup, 12-deity draft, and Continue Saved Campaign.
-  - `scenes/board_view.gd` — Tap-first 42-Nome pointy-top hex board with pan/zoom, Nile flood rendering, and attack target rings.
-  - `scenes/game_screen.tscn` & `scenes/game_screen.gd` — Full turn loop HUD, levy deployment, granary improvements, stealth border pacts, and AI turns.
+  - `scenes/board_view.gd` — Tap-first 42-Nome pointy-top hex board with Android multi-touch pinch-zoom/pan, Nile flood rendering, fortify highlights, and pulse feedback.
+  - `scenes/game_screen.tscn` & `scenes/game_screen.gd` — Adaptive Portrait/Landscape HUD, standings bar, levy deployment, fortify, monuments, open/stealth pacts, Story Decree & Victory/Defeat modals.
 - `tests/` — Headless automated test and balance scripts:
   - `tests/test_sim_determinism.gd` — Topology, deity immutability, Akhet lock, deterministic replay, and save round-trip tests.
   - `tests/test_ui_smoke.gd` — Scene instantiation, Light/Dark theme toggle, and end-to-end turn smoke check.
