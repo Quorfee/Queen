@@ -1,0 +1,137 @@
+# res://tests/test_sim_determinism.gd
+extends SceneTree
+
+var _failures: int = 0
+
+func _assert_true(cond: bool, msg: String) -> void:
+	if not cond:
+		push_error("FAIL: %s" % msg)
+		_failures += 1
+	else:
+		print("PASS: %s" % msg)
+
+func _initialize() -> void:
+	_test_deities_and_seasons()
+	_test_board_topology()
+	_test_akhet_inundation_lock()
+	_test_determinism()
+	_test_storage_roundtrip()
+
+	if _failures > 0:
+		push_error("Test suite failed with %d error(s)." % _failures)
+		quit(1)
+	else:
+		print("All simulation tests passed!")
+		quit(0)
+
+func _test_deities_and_seasons() -> void:
+	var deities := DeityRegistry.load_all_deities()
+	_assert_true(deities.size() == 12, "Loaded all 12 patron deities (%d)" % deities.size())
+	var seasons := DeityRegistry.load_seasons()
+	_assert_true(seasons.size() == 3, "Loaded all 3 Nile seasons (%d)" % seasons.size())
+
+	# Ensure template immutability
+	var ra_copy := DeityRegistry.instantiate_deity(&"ra")
+	ra_copy.attack_roll_mod = 99
+	var ra_fresh := DeityRegistry.instantiate_deity(&"ra")
+	_assert_true(ra_fresh.attack_roll_mod == 1, "Shared .tres deity template is never mutated")
+
+func _test_board_topology() -> void:
+	var nomes := BoardGenerator.build_board()
+	var playable := BoardGenerator.get_playable_ids(nomes)
+	_assert_true(playable.size() == 42, "Board has exactly 42 playable Nomes (%d)" % playable.size())
+	_assert_true(nomes.size() == 48, "Board has 48 total hexes including 6 blockers (%d)" % nomes.size())
+
+	# Check strict adjacency symmetry
+	var sym_ok := true
+	for id_a in nomes:
+		var a: NomeData = nomes[id_a]
+		for id_b in a.neighbors:
+			var b: NomeData = nomes[id_b]
+			if not (id_a in b.neighbors):
+				sym_ok = false
+	_assert_true(sym_ok, "Hex adjacency graph is strictly symmetric")
+
+	# Check single connected component across all 42 playable Nomes
+	var visited: Dictionary = {}
+	var queue: Array[StringName] = [&"memphis"]
+	visited[&"memphis"] = true
+	while not queue.is_empty():
+		var cur: StringName = queue.pop_front()
+		var node: NomeData = nomes[cur]
+		for nxt in node.neighbors:
+			if visited.has(nxt):
+				continue
+			if BoardGenerator.is_impassable(nomes[nxt]):
+				continue
+			visited[nxt] = true
+			queue.append(nxt)
+	_assert_true(visited.size() == 42, "All 42 playable Nomes form a single connected component (%d/42)" % visited.size())
+
+func _test_akhet_inundation_lock() -> void:
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"osiris"),
+		DeityRegistry.instantiate_deity(&"seth"),
+		DeityRegistry.instantiate_deity(&"sekhmet"),
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var state := MatchSimulator.create_match_state(lineup, rng)
+
+	# Force a Nile-border Nome ownership and test Akhet vs Peret
+	var memphis: NomeData = state.nomes[&"memphis"]
+	var giza: NomeData = state.nomes[&"giza"]
+	memphis.owner_id = 0
+	memphis.troops = 10
+	giza.owner_id = 1
+	giza.troops = 2
+
+	state.week = 5 # Akhet
+	var akhet_check := MatchSimulator.can_attack(state, &"memphis", &"giza", 0)
+	_assert_true(not akhet_check["ok"], "Akhet inundation blocks attacks from Nile-border Nomes")
+
+	state.week = 22 # Peret
+	var peret_check := MatchSimulator.can_attack(state, &"memphis", &"giza", 0)
+	_assert_true(peret_check["ok"], "Peret season allows attacks from Nile-border Nomes")
+
+func _test_determinism() -> void:
+	var seasons := DeityRegistry.load_seasons()
+	var results: Array[Dictionary] = []
+	for _run in range(2):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 123456
+		var lineup: Array[DeityData] = [
+			DeityRegistry.instantiate_deity(&"ra"),
+			DeityRegistry.instantiate_deity(&"isis"),
+			DeityRegistry.instantiate_deity(&"horus"),
+			DeityRegistry.instantiate_deity(&"sekhmet"),
+		]
+		var state := MatchSimulator.create_match_state(lineup, rng)
+		var res := MatchSimulator.simulate_full_match(state, seasons, rng, 150)
+		results.append(res)
+
+	var same: bool = (
+		results[0]["winner_seat"] == results[1]["winner_seat"]
+		and results[0]["winner_deity_id"] == results[1]["winner_deity_id"]
+		and results[0]["weeks"] == results[1]["weeks"]
+		and results[0]["famines"] == results[1]["famines"]
+	)
+	_assert_true(same, "Identical RNG seed yields bit-identical match outcome")
+
+func _test_storage_roundtrip() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"amun"),
+		DeityRegistry.instantiate_deity(&"thoth"),
+		DeityRegistry.instantiate_deity(&"bastet"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.HARD, true)
+	var test_path := "user://test_roundtrip.tres"
+	var err := StorageAdapter.save_state(state, test_path)
+	_assert_true(err == OK, "StorageAdapter saved TurnState to user://")
+	var loaded := StorageAdapter.load_state(test_path)
+	_assert_true(loaded != null and loaded.rng_seed == 909 and loaded.is_story_mode and loaded.nomes.size() == 48, "StorageAdapter loaded TurnState with intact fields")
+	StorageAdapter.delete_save(test_path)

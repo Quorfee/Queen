@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_anubis"]
+
+[resource]
+script = ExtResource("1_anubis")
+id = &"anubis"
+display_name = "Anubis"
+lore_summary = "Guardian of embalming and judgment; relentless attrition and covert pressure."
+replenish_roll_mod = 0
+attack_roll_mod = 2
+defend_roll_mod = 1
+rerolls_per_turn = 0
+improvement_cost_mult = 1.0
+farmer_recovery_mult = 0.95
+catastrophe_risk_mult = 0.95
+stealth_exposure_mult = 0.75

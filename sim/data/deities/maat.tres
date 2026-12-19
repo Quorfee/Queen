@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_maat"]
+
+[resource]
+script = ExtResource("1_maat")
+id = &"maat"
+display_name = "Ma'at"
+lore_summary = "Goddess of truth, balance, and cosmic order; unmatched stability and fair treaties."
+replenish_roll_mod = 1
+attack_roll_mod = 0
+defend_roll_mod = 2
+rerolls_per_turn = 1
+improvement_cost_mult = 0.9
+farmer_recovery_mult = 1.2
+catastrophe_risk_mult = 0.65
+stealth_exposure_mult = 1.25

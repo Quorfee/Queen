@@ -1,0 +1,550 @@
+# res://sim/core/match_simulator.gd
+class_name MatchSimulator
+extends RefCounted
+
+## Deterministic, rendering-free core simulation engine for Queen of the Nile.
+## Drives both the interactive game UI and the headless 500-game balance bench.
+
+const HEGEMONY_RATIO := 0.55 # 24 of 42 playable Nomes achieves unification
+const MAX_ATTACKS_PER_TURN := 5
+
+static func create_match_state(
+	lineup: Array[DeityData],
+	rng: RandomNumberGenerator,
+	human_seats: Array[int] = [],
+	ai_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE,
+	is_story_mode: bool = false
+) -> TurnState:
+	var state := TurnState.new()
+	state.rng_seed = rng.seed
+	state.week = 18 # Start in Peret (Growth) so opening campaigns can cross Nile borders immediately
+	state.year = 1
+	state.current_player_idx = 0
+	state.is_story_mode = is_story_mode
+	state.nomes = BoardGenerator.build_board()
+	state.players = []
+	state.pacts = []
+	state.active_clues = []
+
+	var seat_count: int = lineup.size()
+	for seat in range(seat_count):
+		var deity_copy := lineup[seat].duplicate(true) as DeityData
+		var is_ai: bool = not (seat in human_seats)
+		var title: String = "Queen Hatshepsut" if (is_story_mode and not is_ai) else deity_copy.display_name
+		state.players.append({
+			"id": seat,
+			"name": title,
+			"is_ai": is_ai,
+			"difficulty": ai_difficulty,
+			"deity": deity_copy,
+			"treasury": 20,
+			"reinforcements": 0,
+			"rerolls_left": deity_copy.rerolls_per_turn,
+			"eliminated": false,
+			"famines": 0,
+		})
+
+	# Shuffle starting quadrants deterministically via rng to prevent fixed-seat geography bias.
+	var cluster_indices: Array[int] = [0, 1, 2, 3]
+	for i in range(cluster_indices.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp: int = cluster_indices[i]
+		cluster_indices[i] = cluster_indices[j]
+		cluster_indices[j] = tmp
+
+	for seat in range(min(seat_count, BoardGenerator.START_CLUSTERS.size())):
+		var cluster: Array = BoardGenerator.START_CLUSTERS[cluster_indices[seat]]
+		for idx in range(cluster.size()):
+			var nome_id: StringName = cluster[idx]
+			var nome: NomeData = state.nomes[nome_id]
+			nome.owner_id = seat
+			nome.troops = 6 if idx == 0 else 4
+			nome.farmers = 95
+			nome.granary = 75
+			nome.unrest = 0.0
+
+	return state
+
+static func get_season_config(week: int, seasons: Dictionary) -> SeasonConfig:
+	var key: SeasonConfig.Season = DeityRegistry.season_for_week(week)
+	if seasons.has(key):
+		return seasons[key]
+	var fallback := SeasonConfig.new()
+	fallback.season = key
+	fallback.nile_march_allowed = (key != SeasonConfig.Season.AKHET)
+	return fallback
+
+static func can_attack(state: TurnState, from_id: StringName, to_id: StringName, player_idx: int) -> Dictionary:
+	if not state.nomes.has(from_id) or not state.nomes.has(to_id):
+		return {"ok": false, "reason": "Unknown Nome."}
+	var src: NomeData = state.nomes[from_id]
+	var dst: NomeData = state.nomes[to_id]
+	if src.owner_id != player_idx:
+		return {"ok": false, "reason": "You do not control %s." % src.display_name}
+	if dst.owner_id == player_idx:
+		return {"ok": false, "reason": "%s is already under your banner." % dst.display_name}
+	if BoardGenerator.is_impassable(dst):
+		return {"ok": false, "reason": "%s is impassable terrain." % dst.display_name}
+	if not (to_id in src.neighbors):
+		return {"ok": false, "reason": "%s is not adjacent to %s." % [dst.display_name, src.display_name]}
+	if src.troops < 2:
+		return {"ok": false, "reason": "At least 2 troops are required to launch an attack."}
+	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
+	if season == SeasonConfig.Season.AKHET and src.is_nile_border:
+		return {"ok": false, "reason": "Akhet inundation floods Nile marches from %s." % src.display_name}
+	return {"ok": true, "reason": ""}
+
+static func begin_player_turn(state: TurnState, player_idx: int, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var player: Dictionary = state.players[player_idx]
+	var deity: DeityData = player["deity"]
+	var season_cfg: SeasonConfig = get_season_config(state.week, seasons)
+	player["rerolls_left"] = deity.rerolls_per_turn
+
+	var owned: Array[NomeData] = get_owned_nomes(state, player_idx)
+	if owned.is_empty():
+		player["eliminated"] = true
+		return {"replenished": 0, "clues": [], "exposed_pacts": 0}
+
+	# Base replenish roll + owned fertility + deity & pact bonuses
+	var base_roll: int = rng.randi_range(1, 4)
+	if deity.rerolls_per_turn > 0 and base_roll <= 2:
+		base_roll = maxi(base_roll, rng.randi_range(1, 4))
+
+	var fertility_sum: float = 0.0
+	var religious_sum: int = 0
+	var healthy_granaries: int = 0
+	for nome in owned:
+		var mult: float = season_cfg.nile_fertility_yield_mult if nome.is_nile_border else 1.0
+		fertility_sum += float(nome.base_fertility) * mult * (1.0 - nome.unrest * 0.4)
+		religious_sum += nome.religious_value
+		if nome.granary >= 35:
+			healthy_granaries += 1
+
+	var pact_bonus: int = _get_pact_replenish_bonus(state, player_idx)
+	var granary_bonus: float = float(healthy_granaries) * 0.35
+	var raw_levies: float = (
+		float(owned.size()) * 0.45
+		+ fertility_sum / 65.0
+		+ granary_bonus
+		+ float(base_roll) * 0.4
+		+ float(deity.replenish_roll_mod) * 1.15
+		+ float(pact_bonus)
+	) * season_cfg.campaign_levy_mult
+
+	var troops_to_add: int = maxi(2, int(round(raw_levies)))
+	player["reinforcements"] = troops_to_add
+	player["treasury"] = int(player.get("treasury", 0)) + maxi(2, owned.size() + int(religious_sum / 5) + int(healthy_granaries / 3))
+
+	# Auto-manage border pacts & tick stealth exposure
+	var pact_report := tick_pacts_for_player(state, player_idx, rng)
+	return {
+		"replenished": troops_to_add,
+		"clues": pact_report["clues"],
+		"exposed_pacts": pact_report["exposed"],
+	}
+
+static func deploy_reinforcements_auto(state: TurnState, player_idx: int, rng: RandomNumberGenerator) -> void:
+	var player: Dictionary = state.players[player_idx]
+	var pool: int = int(player.get("reinforcements", 0))
+	if pool <= 0:
+		return
+
+	var owned: Array[NomeData] = get_owned_nomes(state, player_idx)
+	if owned.is_empty():
+		player["reinforcements"] = 0
+		return
+
+	var frontier: Array[NomeData] = []
+	for nome in owned:
+		for n_id in nome.neighbors:
+			var adj: NomeData = state.nomes[n_id]
+			if adj.owner_id != player_idx and not BoardGenerator.is_impassable(adj):
+				frontier.append(nome)
+				break
+
+	var targets: Array[NomeData] = frontier if not frontier.is_empty() else owned
+	while pool > 0:
+		var pick: NomeData = targets[rng.randi_range(0, targets.size() - 1)]
+		pick.troops += 1
+		pool -= 1
+	player["reinforcements"] = 0
+
+static func deploy_reinforcement_to_nome(state: TurnState, player_idx: int, nome_id: StringName, amount: int = 1) -> bool:
+	var player: Dictionary = state.players[player_idx]
+	var pool: int = int(player.get("reinforcements", 0))
+	if pool < amount or amount <= 0 or not state.nomes.has(nome_id):
+		return false
+	var nome: NomeData = state.nomes[nome_id]
+	if nome.owner_id != player_idx:
+		return false
+	nome.troops += amount
+	player["reinforcements"] = pool - amount
+	return true
+
+static func improve_granary(state: TurnState, player_idx: int, nome_id: StringName) -> Dictionary:
+	if not state.nomes.has(nome_id):
+		return {"ok": false, "reason": "Unknown Nome."}
+	var nome: NomeData = state.nomes[nome_id]
+	if nome.owner_id != player_idx:
+		return {"ok": false, "reason": "You do not control %s." % nome.display_name}
+	var player: Dictionary = state.players[player_idx]
+	var deity: DeityData = player["deity"]
+	var cost: int = maxi(5, int(round(12.0 * deity.improvement_cost_mult)))
+	if int(player.get("treasury", 0)) < cost:
+		return {"ok": false, "reason": "Need %d gold (have %d)." % [cost, int(player.get("treasury", 0))]}
+	player["treasury"] = int(player["treasury"]) - cost
+	nome.granary = mini(120, nome.granary + 25)
+	nome.farmers = mini(120, nome.farmers + int(round(10.0 * deity.farmer_recovery_mult)))
+	nome.unrest = maxf(0.0, nome.unrest - 0.12)
+	return {"ok": true, "cost": cost}
+
+static func forge_border_pact(state: TurnState, player_idx: int, border_nation_id: StringName, is_stealth: bool, rng: RandomNumberGenerator) -> Dictionary:
+	if border_nation_id == &"":
+		return {"ok": false, "reason": "No border nation present."}
+	var player: Dictionary = state.players[player_idx]
+	var cost: int = 14 if is_stealth else 10
+	if int(player.get("treasury", 0)) < cost:
+		return {"ok": false, "reason": "Need %d gold." % cost}
+
+	for existing in state.pacts:
+		if existing.faction_id == player_idx and existing.border_nation_id == border_nation_id and not existing.is_exposed:
+			return {"ok": false, "reason": "Active pact already exists with %s." % String(border_nation_id)}
+
+	player["treasury"] = int(player["treasury"]) - cost
+	var pact := StealthPact.new()
+	pact.id = StringName("pact_%d_%s_%d" % [player_idx, String(border_nation_id), state.week])
+	pact.faction_id = player_idx
+	pact.border_nation_id = border_nation_id
+	pact.is_stealth = is_stealth
+	pact.is_exposed = false
+	pact.turns_active = 0
+	if is_stealth:
+		pact.type = StealthPact.PactType.COVERT_SMUGGLE if rng.randf() < 0.5 else StealthPact.PactType.PROXY_RAID
+		pact.exposure_chance_per_turn = 0.12
+		pact.attack_mod = 1
+		pact.troop_replenish_bonus = 1
+	else:
+		pact.type = StealthPact.PactType.OPEN_TRADE
+		pact.exposure_chance_per_turn = 0.0
+		pact.defend_mod = 1
+		pact.troop_replenish_bonus = 1
+	state.pacts.append(pact)
+	return {"ok": true, "pact": pact}
+
+static func resolve_attack(
+	state: TurnState,
+	from_id: StringName,
+	to_id: StringName,
+	player_idx: int,
+	commit_troops: int,
+	rng: RandomNumberGenerator
+) -> Dictionary:
+	var check := can_attack(state, from_id, to_id, player_idx)
+	if not check["ok"]:
+		return {"ok": false, "reason": check["reason"]}
+
+	var src: NomeData = state.nomes[from_id]
+	var dst: NomeData = state.nomes[to_id]
+	var atk_troops: int = clampi(commit_troops, 1, src.troops - 1)
+	src.troops -= atk_troops
+
+	var atk_player: Dictionary = state.players[player_idx]
+	var atk_deity: DeityData = atk_player["deity"]
+	var def_owner: int = dst.owner_id
+	var def_deity: DeityData = state.players[def_owner]["deity"] if def_owner >= 0 else null
+
+	var atk_pact_mod: int = _get_pact_combat_mod(state, player_idx, true)
+	var def_pact_mod: int = _get_pact_combat_mod(state, def_owner, false) if def_owner >= 0 else 0
+
+	var atk_losses: int = 0
+	var def_losses: int = 0
+	var catastrophe_triggered: bool = false
+
+	var rounds: int = 0
+	while atk_troops > 0 and dst.troops > 0 and rounds < 8:
+		rounds += 1
+		var atk_roll: int = rng.randi_range(1, 6)
+		# Risk-style multi-die advantage when attacker outnumbers defender
+		if atk_troops >= 3:
+			atk_roll = maxi(atk_roll, rng.randi_range(1, 6))
+		if atk_troops >= dst.troops * 2 and atk_troops >= 4:
+			atk_roll = maxi(atk_roll, rng.randi_range(1, 6))
+		if int(atk_player.get("rerolls_left", 0)) > 0 and atk_roll <= 3:
+			atk_player["rerolls_left"] = int(atk_player["rerolls_left"]) - 1
+			atk_roll = maxi(atk_roll, rng.randi_range(1, 6))
+
+		var def_roll: int = rng.randi_range(1, 6)
+		if dst.troops >= 2:
+			def_roll = maxi(def_roll, rng.randi_range(1, 6))
+		if def_owner >= 0 and int(state.players[def_owner].get("rerolls_left", 0)) > 0 and def_roll <= 3:
+			state.players[def_owner]["rerolls_left"] = int(state.players[def_owner]["rerolls_left"]) - 1
+			def_roll = maxi(def_roll, rng.randi_range(1, 6))
+
+		# Catastrophe backfire check scaled by deity catastrophe_risk_mult
+		if atk_roll <= 2 and rng.randf() < clampf(0.16 * atk_deity.catastrophe_risk_mult, 0.02, 0.55):
+			catastrophe_triggered = true
+			atk_troops = maxi(0, atk_troops - 1)
+			atk_losses += 1
+			if atk_troops == 0:
+				break
+
+		var atk_total: float = float(atk_roll) + float(atk_deity.attack_roll_mod + atk_pact_mod) * 0.22
+		var def_mod: int = (def_deity.defend_roll_mod if def_deity != null else 0) + def_pact_mod
+		var def_total: float = float(def_roll) + float(def_mod) * 0.22 + 0.10
+
+		if atk_total > def_total:
+			dst.troops -= 1
+			def_losses += 1
+		else:
+			atk_troops -= 1
+			atk_losses += 1
+
+	# Battle in agricultural Nomes harms farmers & granaries (feeding next-inundation famine risk)
+	var battle_intensity: int = atk_losses + def_losses
+	if dst.base_fertility >= 12 and battle_intensity > 0:
+		dst.farmers = maxi(0, dst.farmers - battle_intensity * 8)
+		dst.granary = maxi(0, dst.granary - battle_intensity * 4)
+		dst.unrest = clampf(dst.unrest + 0.08 * float(battle_intensity), 0.0, 1.0)
+
+	var captured: bool = false
+	if dst.troops <= 0 and atk_troops > 0:
+		captured = true
+		dst.owner_id = player_idx
+		dst.troops = atk_troops
+		dst.unrest = clampf(dst.unrest + 0.15, 0.0, 1.0)
+	elif atk_troops > 0:
+		# Surviving attackers fall back to source Nome
+		src.troops += atk_troops
+
+	# Check elimination of defender
+	if captured and def_owner >= 0:
+		if get_owned_nomes(state, def_owner).is_empty():
+			state.players[def_owner]["eliminated"] = true
+
+	return {
+		"ok": true,
+		"captured": captured,
+		"from": from_id,
+		"to": to_id,
+		"atk_losses": atk_losses,
+		"def_losses": def_losses,
+		"catastrophe": catastrophe_triggered,
+	}
+
+static func tick_pacts_for_player(state: TurnState, player_idx: int, rng: RandomNumberGenerator) -> Dictionary:
+	var deity: DeityData = state.players[player_idx]["deity"]
+	var new_clues: Array[String] = []
+	var exposed_count: int = 0
+
+	for pact in state.pacts:
+		if pact.faction_id != player_idx or pact.is_exposed:
+			continue
+		pact.turns_active += 1
+		if not pact.is_stealth:
+			continue
+
+		var expose_prob: float = clampf(pact.exposure_chance_per_turn * deity.stealth_exposure_mult, 0.02, 0.65)
+		var roll: float = rng.randf()
+		if roll < expose_prob:
+			pact.is_exposed = true
+			exposed_count += 1
+			var msg: String = "Scandal! %s's covert pact with %s was exposed!" % [
+				state.players[player_idx]["name"], String(pact.border_nation_id).capitalize()
+			]
+			new_clues.append(msg)
+			state.active_clues.append(msg)
+			# Penalty: unrest across owned border Nomes
+			for nome in get_owned_nomes(state, player_idx):
+				if nome.border_nation_id == pact.border_nation_id:
+					nome.unrest = clampf(nome.unrest + 0.25, 0.0, 1.0)
+		elif roll < expose_prob * 2.2:
+			var clue: String = "Whispers along the %s border hint at secret caravans." % String(pact.border_nation_id).capitalize()
+			new_clues.append(clue)
+			state.active_clues.append(clue)
+
+	while state.active_clues.size() > 8:
+		state.active_clues.pop_front()
+
+	return {"clues": new_clues, "exposed": exposed_count}
+
+static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	state.week += 1
+	if state.week > 52:
+		state.week = 1
+		state.year += 1
+
+	var season_cfg: SeasonConfig = get_season_config(state.week, seasons)
+	var famines_this_week: Dictionary = {}
+	var total_famines: int = 0
+
+	for nome_id in state.nomes:
+		var nome: NomeData = state.nomes[nome_id]
+		if BoardGenerator.is_impassable(nome) or nome.owner_id < 0:
+			continue
+
+		var owner_idx: int = nome.owner_id
+		var player: Dictionary = state.players[owner_idx]
+		var deity: DeityData = player["deity"]
+
+		match season_cfg.season:
+			SeasonConfig.Season.AKHET:
+				# Inundation enriches Nile granaries and fertility
+				if nome.is_nile_border:
+					nome.granary = mini(120, nome.granary + int(round(4.0 * season_cfg.nile_fertility_yield_mult)))
+				else:
+					nome.granary = mini(120, nome.granary + 1)
+				nome.unrest = maxf(0.0, nome.unrest - 0.02)
+
+			SeasonConfig.Season.PERET:
+				# Growth & farmer recovery tied to granary health
+				if nome.granary >= 30:
+					var gain: int = maxi(1, int(round(12.0 * season_cfg.farmer_regen_rate * deity.farmer_recovery_mult * (float(nome.granary) / 60.0))))
+					nome.farmers = mini(110, nome.farmers + gain)
+					nome.granary = maxi(0, nome.granary - 2)
+				else:
+					nome.farmers = maxi(0, nome.farmers - 3)
+				nome.unrest = maxf(0.0, nome.unrest - 0.03)
+
+			SeasonConfig.Season.SHEMU:
+				# Harvest feeds granaries; armies consume grain during campaign season
+				var harvest: int = int(round((float(nome.farmers) / 100.0) * float(nome.base_fertility) * 0.35))
+				var consumption: int = maxi(1, int(round(float(nome.troops) * 0.35 + 1.5)))
+				nome.granary = clampi(nome.granary + harvest - consumption, 0, 120)
+
+				# Evaluate famine at mid-harvest (week 44) and end-of-year (week 52)
+				if (state.week == 44 or state.week == 52) and (nome.farmers < 42 or nome.granary <= 20):
+					var famine_prob: float = clampf(0.28 * deity.catastrophe_risk_mult, 0.05, 0.65)
+					if rng.randf() < famine_prob:
+						total_famines += 1
+						famines_this_week[deity.id] = int(famines_this_week.get(deity.id, 0)) + 1
+						player["famines"] = int(player.get("famines", 0)) + 1
+						nome.troops = maxi(1, nome.troops - 1)
+						nome.farmers = maxi(10, nome.farmers - 8)
+						nome.unrest = clampf(nome.unrest + 0.18, 0.0, 1.0)
+
+	return {"total_famines": total_famines, "famines_by_deity": famines_this_week}
+
+static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var player: Dictionary = state.players[player_idx]
+	if player.get("eliminated", false):
+		return {"actions": []}
+
+	begin_player_turn(state, player_idx, seasons, rng)
+	deploy_reinforcements_auto(state, player_idx, rng)
+
+	var difficulty: AIController.Difficulty = player.get("difficulty", AIController.Difficulty.MODERATE)
+	var actions: Array[Dictionary] = []
+
+	# Optional economy / granary improvement if a fertile Nome is at famine risk
+	if difficulty != AIController.Difficulty.EASY and int(player.get("treasury", 0)) >= 14:
+		for nome in get_owned_nomes(state, player_idx):
+			if nome.granary < 30 or nome.farmers < 40:
+				var imp := improve_granary(state, player_idx, nome.id)
+				if imp["ok"]:
+					actions.append({"type": "IMPROVE", "nome": nome.id})
+					break
+
+	# Optional border pact formation
+	if int(player.get("treasury", 0)) >= 18 and rng.randf() < 0.25:
+		for nome in get_owned_nomes(state, player_idx):
+			if nome.border_nation_id != &"":
+				var stealth: bool = (difficulty == AIController.Difficulty.HARD and rng.randf() < 0.5)
+				var p_res := forge_border_pact(state, player_idx, nome.border_nation_id, stealth, rng)
+				if p_res["ok"]:
+					actions.append({"type": "PACT", "border": nome.border_nation_id, "stealth": stealth})
+					break
+
+	# Attack loop using AIController
+	var min_score: float = 9.0 if difficulty == AIController.Difficulty.EASY else 13.5
+	for _step in range(MAX_ATTACKS_PER_TURN):
+		var choice: Dictionary = AIController.choose_attack(state, player_idx, difficulty, rng)
+		if choice.get("type", "PASS") != "ATTACK" or float(choice.get("score", -999.0)) < min_score:
+			break
+		var res: Dictionary = resolve_attack(
+			state,
+			choice["from"],
+			choice["to"],
+			player_idx,
+			int(choice["commit"]),
+			rng
+		)
+		if res["ok"]:
+			actions.append(res)
+		else:
+			break
+
+	return {"actions": actions}
+
+static func check_winner(state: TurnState) -> int:
+	var playable_count: int = BoardGenerator.get_playable_ids(state.nomes).size()
+	var hegemony_target: int = int(ceil(float(playable_count) * HEGEMONY_RATIO))
+	var alive_seats: Array[int] = []
+
+	for seat in range(state.players.size()):
+		var count: int = get_owned_nomes(state, seat).size()
+		if count >= hegemony_target:
+			return seat
+		if count > 0:
+			alive_seats.append(seat)
+
+	if alive_seats.size() == 1:
+		return alive_seats[0]
+	return -1
+
+static func simulate_full_match(state: TurnState, seasons: Dictionary, rng: RandomNumberGenerator, max_weeks: int = 312) -> Dictionary:
+	var total_famines: int = 0
+	var famines_by_deity: Dictionary = {}
+	var weeks_elapsed: int = 0
+	var winner_seat: int = -1
+
+	while weeks_elapsed < max_weeks:
+		weeks_elapsed += 1
+		for seat in range(state.players.size()):
+			state.current_player_idx = seat
+			run_ai_turn(state, seat, seasons, rng)
+			winner_seat = check_winner(state)
+			if winner_seat >= 0:
+				break
+		if winner_seat >= 0:
+			break
+
+		var week_report := advance_week(state, seasons, rng)
+		total_famines += int(week_report["total_famines"])
+		var week_f: Dictionary = week_report["famines_by_deity"]
+		for d_id in week_f:
+			famines_by_deity[d_id] = int(famines_by_deity.get(d_id, 0)) + int(week_f[d_id])
+
+	var winner_deity_id: StringName = &"draw"
+	if winner_seat >= 0 and winner_seat < state.players.size():
+		var w_deity: DeityData = state.players[winner_seat]["deity"]
+		winner_deity_id = w_deity.id
+
+	return {
+		"winner_seat": winner_seat,
+		"winner_deity_id": winner_deity_id,
+		"weeks": weeks_elapsed,
+		"famines": total_famines,
+		"famines_by_deity": famines_by_deity,
+	}
+
+static func get_owned_nomes(state: TurnState, player_idx: int) -> Array[NomeData]:
+	var result: Array[NomeData] = []
+	for nome_id in state.nomes:
+		var nome: NomeData = state.nomes[nome_id]
+		if nome.owner_id == player_idx and not BoardGenerator.is_impassable(nome):
+			result.append(nome)
+	return result
+
+static func _get_pact_replenish_bonus(state: TurnState, player_idx: int) -> int:
+	var bonus: int = 0
+	for pact in state.pacts:
+		if pact.faction_id == player_idx and not pact.is_exposed:
+			bonus += pact.troop_replenish_bonus
+	return bonus
+
+static func _get_pact_combat_mod(state: TurnState, player_idx: int, is_attack: bool) -> int:
+	var mod: int = 0
+	for pact in state.pacts:
+		if pact.faction_id == player_idx and not pact.is_exposed:
+			mod += pact.attack_mod if is_attack else pact.defend_mod
+	return mod

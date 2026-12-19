@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_thoth"]
+
+[resource]
+script = ExtResource("1_thoth")
+id = &"thoth"
+display_name = "Thoth"
+lore_summary = "God of writing, wisdom, and time; superior planning and roll smoothing."
+replenish_roll_mod = 1
+attack_roll_mod = 0
+defend_roll_mod = 1
+rerolls_per_turn = 2
+improvement_cost_mult = 0.85
+farmer_recovery_mult = 1.1
+catastrophe_risk_mult = 0.75
+stealth_exposure_mult = 0.85

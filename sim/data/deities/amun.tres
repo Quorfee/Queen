@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_amun"]
+
+[resource]
+script = ExtResource("1_amun")
+id = &"amun"
+display_name = "Amun"
+lore_summary = "Creator god and patron of Thebes; excels at temple tribute and rapid development."
+replenish_roll_mod = 2
+attack_roll_mod = 1
+defend_roll_mod = 0
+rerolls_per_turn = 0
+improvement_cost_mult = 0.8
+farmer_recovery_mult = 1.05
+catastrophe_risk_mult = 0.95
+stealth_exposure_mult = 1.0

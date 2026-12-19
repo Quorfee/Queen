@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_sekhmet"]
+
+[resource]
+script = ExtResource("1_sekhmet")
+id = &"sekhmet"
+display_name = "Sekhmet"
+lore_summary = "Fierce lioness of war and healing; punishing offense with fragile recovery."
+replenish_roll_mod = -1
+attack_roll_mod = 4
+defend_roll_mod = 0
+rerolls_per_turn = 0
+improvement_cost_mult = 1.1
+farmer_recovery_mult = 0.9
+catastrophe_risk_mult = 1.25
+stealth_exposure_mult = 1.15

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_seth"]
+
+[resource]
+script = ExtResource("1_seth")
+id = &"seth"
+display_name = "Seth"
+lore_summary = "God of storms and deserts; aggressive raids at the cost of higher backfire risk."
+replenish_roll_mod = 0
+attack_roll_mod = 3
+defend_roll_mod = -1
+rerolls_per_turn = 1
+improvement_cost_mult = 1.15
+farmer_recovery_mult = 0.85
+catastrophe_risk_mult = 1.45
+stealth_exposure_mult = 0.8

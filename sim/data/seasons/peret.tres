@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SeasonConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/season_config.gd" id="1_season"]
+
+[resource]
+script = ExtResource("1_season")
+season = 1
+start_week = 18
+end_week = 34
+nile_march_allowed = true
+nile_fertility_yield_mult = 1.1
+farmer_regen_rate = 0.12
+campaign_levy_mult = 1.0

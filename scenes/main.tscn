@@ -1,0 +1,106 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+[ext_resource type="Texture2D" path="res://branding/banners/queen-of-the-nile-by-quorfee/queen-of-the-nile-by-quorfee-banner-icon-left.png" id="2_banner"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="BgRect" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.168627, 0.113725, 0.0784314, 1)
+
+[node name="MenuLayer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MenuMargin" type="MarginContainer" parent="MenuLayer"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="MenuVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="BannerRect" type="TextureRect" parent="MenuLayer/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(460, 144)
+layout_mode = 2
+texture = ExtResource("2_banner")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TaglineLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox"]
+layout_mode = 2
+text = "42 Nomes · 12 Patron Deities · Akhet, Peret & Shemu"
+horizontal_alignment = 1
+
+[node name="SetupPanel" type="PanelContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
+layout_mode = 2
+
+[node name="SetupVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ConfigRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ModeOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DiffOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ThemeBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
+layout_mode = 2
+text = "Light"
+
+[node name="DeityOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+
+[node name="DeityLoreLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+text = "Ra — Sun god and king of the gods."
+autowrap_mode = 2
+
+[node name="DeityStatsLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+text = "Replenish +1 | Attack +1 | Defend +1"
+autowrap_mode = 2
+
+[node name="ButtonsRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StartBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/ButtonsRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Begin Reign"
+
+[node name="ContinueBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/ButtonsRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Continue Saved Campaign"

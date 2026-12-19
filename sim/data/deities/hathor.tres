@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DeityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://sim/schema/deity_data.gd" id="1_hathor"]
+
+[resource]
+script = ExtResource("1_hathor")
+id = &"hathor"
+display_name = "Hathor"
+lore_summary = "Goddess of joy, music, and diplomacy; calms unrest and strengthens border alliances."
+replenish_roll_mod = 2
+attack_roll_mod = 0
+defend_roll_mod = 1
+rerolls_per_turn = 0
+improvement_cost_mult = 0.9
+farmer_recovery_mult = 1.25
+catastrophe_risk_mult = 0.85
+stealth_exposure_mult = 0.8
