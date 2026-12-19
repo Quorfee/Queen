@@ -58,6 +58,11 @@ size_flags_horizontal = 3
 text = "Year 1 · Wk 18 · Peret (Growth)"
 clip_text = true
 
+[node name="IntelBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
+custom_minimum_size = Vector2(58, 40)
+layout_mode = 2
+text = "Intel"
+
 [node name="MuteBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
 custom_minimum_size = Vector2(58, 40)
 layout_mode = 2
@@ -143,6 +148,12 @@ theme_override_constants/separation = 8
 [node name="NomeInfoLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox"]
 layout_mode = 2
 text = "Tap one of your Nomes to inspect, deploy, fortify, or attack."
+autowrap_mode = 2
+
+[node name="BattleReportLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox"]
+visible = false
+layout_mode = 2
+text = ""
 autowrap_mode = 2
 
 [node name="ChronicleLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox"]
@@ -324,3 +335,35 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Main Menu"
+
+[node name="IntelOverlay" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="IntelPanel" type="PanelContainer" parent="IntelOverlay"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+
+[node name="IntelVBox" type="VBoxContainer" parent="IntelOverlay/IntelPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="IntelTitle" type="Label" parent="IntelOverlay/IntelPanel/IntelVBox"]
+layout_mode = 2
+text = "Diplomacy, Border Pacts & Stealth Clues"
+horizontal_alignment = 1
+
+[node name="IntelBody" type="Label" parent="IntelOverlay/IntelPanel/IntelVBox"]
+layout_mode = 2
+text = "No active border pacts."
+autowrap_mode = 2
+
+[node name="IntelCloseBtn" type="Button" parent="IntelOverlay/IntelPanel/IntelVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Close"

@@ -314,6 +314,11 @@ static func resolve_attack(
 	var atk_losses: int = 0
 	var def_losses: int = 0
 	var catastrophe_triggered: bool = false
+	var atk_rerolls_used: int = 0
+	var def_rerolls_used: int = 0
+	var total_atk_mod: int = atk_deity.attack_roll_mod + atk_pact_mod
+	var total_def_mod: int = (def_deity.defend_roll_mod if def_deity != null else 0) + def_pact_mod
+	var round_log: Array[Dictionary] = []
 
 	var rounds: int = 0
 	while atk_troops > 0 and dst.troops > 0 and rounds < 8:
@@ -326,6 +331,7 @@ static func resolve_attack(
 			atk_roll = maxi(atk_roll, rng.randi_range(1, 6))
 		if int(atk_player.get("rerolls_left", 0)) > 0 and atk_roll <= 3:
 			atk_player["rerolls_left"] = int(atk_player["rerolls_left"]) - 1
+			atk_rerolls_used += 1
 			atk_roll = maxi(atk_roll, rng.randi_range(1, 6))
 
 		var def_roll: int = rng.randi_range(1, 6)
@@ -333,26 +339,31 @@ static func resolve_attack(
 			def_roll = maxi(def_roll, rng.randi_range(1, 6))
 		if def_owner >= 0 and int(state.players[def_owner].get("rerolls_left", 0)) > 0 and def_roll <= 3:
 			state.players[def_owner]["rerolls_left"] = int(state.players[def_owner]["rerolls_left"]) - 1
+			def_rerolls_used += 1
 			def_roll = maxi(def_roll, rng.randi_range(1, 6))
 
 		# Catastrophe backfire check scaled by deity catastrophe_risk_mult
+		var round_catastrophe := false
 		if atk_roll <= 2 and rng.randf() < clampf(0.16 * atk_deity.catastrophe_risk_mult, 0.02, 0.55):
 			catastrophe_triggered = true
+			round_catastrophe = true
 			atk_troops = maxi(0, atk_troops - 1)
 			atk_losses += 1
 			if atk_troops == 0:
+				round_log.append({"atk_roll": atk_roll, "def_roll": def_roll, "winner": "def", "catastrophe": true})
 				break
 
-		var atk_total: float = float(atk_roll) + float(atk_deity.attack_roll_mod + atk_pact_mod) * 0.22
-		var def_mod: int = (def_deity.defend_roll_mod if def_deity != null else 0) + def_pact_mod
-		var def_total: float = float(def_roll) + float(def_mod) * 0.22 + 0.10
+		var atk_total: float = float(atk_roll) + float(total_atk_mod) * 0.22
+		var def_total: float = float(def_roll) + float(total_def_mod) * 0.22 + 0.10
 
 		if atk_total > def_total:
 			dst.troops -= 1
 			def_losses += 1
+			round_log.append({"atk_roll": atk_roll, "def_roll": def_roll, "winner": "atk", "catastrophe": round_catastrophe})
 		else:
 			atk_troops -= 1
 			atk_losses += 1
+			round_log.append({"atk_roll": atk_roll, "def_roll": def_roll, "winner": "def", "catastrophe": round_catastrophe})
 
 	# Battle in agricultural Nomes harms farmers & granaries (feeding next-inundation famine risk)
 	var battle_intensity: int = atk_losses + def_losses
@@ -384,6 +395,11 @@ static func resolve_attack(
 		"atk_losses": atk_losses,
 		"def_losses": def_losses,
 		"catastrophe": catastrophe_triggered,
+		"atk_mod": total_atk_mod,
+		"def_mod": total_def_mod,
+		"atk_rerolls_used": atk_rerolls_used,
+		"def_rerolls_used": def_rerolls_used,
+		"round_log": round_log,
 	}
 
 static func tick_pacts_for_player(state: TurnState, player_idx: int, rng: RandomNumberGenerator) -> Dictionary:

@@ -25,11 +25,14 @@ var _last_drafted_deities: Array[StringName] = [&"ra"]
 var _last_human_seats: Array[int] = [0]
 var _last_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE
 var _last_story_mode: bool = true
+var _ai_replay_queue: Array[Dictionary] = []
+var _ai_replay_timer: float = 0.0
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
 @onready var _header_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HeaderLabel
 @onready var _stats_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/StatsLabel
+@onready var _intel_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/IntelBtn
 @onready var _mute_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MuteBtn
 @onready var _theme_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/ThemeBtn
 @onready var _save_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/SaveBtn
@@ -42,6 +45,7 @@ var _last_story_mode: bool = true
 @onready var _reset_cam_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ResetCamBtn
 @onready var _command_panel: PanelContainer = $RootMargin/MainVBox/ContentSplit/CommandPanel
 @onready var _nome_info_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/NomeInfoLabel
+@onready var _battle_report_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/BattleReportLabel
 @onready var _chronicle_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ChronicleLabel
 @onready var _deploy_one_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/DeployOneBtn
 @onready var _deploy_all_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/DeployAllBtn
@@ -70,12 +74,21 @@ var _last_story_mode: bool = true
 @onready var _play_again_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/PlayAgainBtn
 @onready var _result_menu_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/ResultMenuBtn
 
+@onready var _intel_overlay: CenterContainer = $IntelOverlay
+@onready var _intel_body: Label = $IntelOverlay/IntelPanel/IntelVBox/IntelBody
+@onready var _intel_close_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelCloseBtn
+
 func _ready() -> void:
 	_seasons = DeityRegistry.load_seasons()
 	resized.connect(_update_responsive_layout)
 	_board_view.nome_selected.connect(_on_nome_selected)
 	_board_view.attack_requested.connect(_on_attack_requested)
 	_board_view.fortify_requested.connect(_on_fortify_requested)
+	_intel_btn.pressed.connect(_on_toggle_intel)
+	_intel_close_btn.pressed.connect(func() -> void:
+		_intel_overlay.visible = false
+		_refresh_ui()
+	)
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
@@ -102,6 +115,19 @@ func _ready() -> void:
 
 	apply_theme(dark_mode)
 	_update_responsive_layout()
+
+func _process(delta: float) -> void:
+	if _ai_replay_queue.is_empty():
+		return
+	_ai_replay_timer -= delta
+	if _ai_replay_timer <= 0.0:
+		var ev: Dictionary = _ai_replay_queue.pop_front()
+		_board_view.flash_action(ev["from"], ev["to"])
+		if bool(ev.get("captured", false)):
+			_sfx.play_capture()
+		else:
+			_sfx.play_clash()
+		_ai_replay_timer = 0.45
 
 func is_landscape_layout() -> bool:
 	return size.x > size.y * 1.05
@@ -175,6 +201,9 @@ func start_new_match_custom(
 	_handoff_overlay.visible = false
 	_story_overlay.visible = false
 	_result_overlay.visible = false
+	_intel_overlay.visible = false
+	_battle_report_label.visible = false
+	_ai_replay_queue.clear()
 	_log_lines.clear()
 
 	var report := MatchSimulator.begin_player_turn(state, _active_seat, _seasons, _rng)
@@ -197,6 +226,9 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_pending_story_event = {}
 	_handoff_overlay.visible = false
 	_story_overlay.visible = false
+	_intel_overlay.visible = false
+	_battle_report_label.visible = false
+	_ai_replay_queue.clear()
 	_result_overlay.visible = (_winner_seat >= 0)
 	_log_lines.clear()
 	_push_log("Campaign resumed — Year %d, Week %d." % [state.year, state.week])
@@ -298,12 +330,30 @@ func _on_attack_requested(from_id: StringName, to_id: StringName) -> void:
 			int(res["atk_losses"]), int(res["def_losses"]),
 			" — storm backfire!" if res["catastrophe"] else ""
 		]
+		_battle_report_label.text = _format_battle_report(dst.display_name, res)
+		_battle_report_label.visible = true
 		_push_log(msg)
 		_check_match_end()
 		if _winner_seat < 0:
 			_check_story_event()
 	_refresh_selection_highlights()
 	_refresh_ui()
+
+func _format_battle_report(dst_name: String, res: Dictionary) -> String:
+	var rounds: Array = res.get("round_log", [])
+	var dice_parts: Array[String] = []
+	for i in range(mini(rounds.size(), 5)):
+		var r_entry: Dictionary = rounds[i]
+		dice_parts.append("%dv%d" % [int(r_entry["atk_roll"]), int(r_entry["def_roll"])])
+	var dice_str := ", ".join(dice_parts)
+	if rounds.size() > 5:
+		dice_str += "…"
+	var rerolls: int = int(res.get("atk_rerolls_used", 0))
+	var reroll_txt := "" if rerolls == 0 else " · Rerolls %d" % rerolls
+	var outcome := "CAPTURED" if res.get("captured", false) else "REPELLED"
+	return "Battle @ %s [%s] · Mods %+d/%+d%s · %s" % [
+		dst_name, dice_str, int(res.get("atk_mod", 0)), int(res.get("def_mod", 0)), reroll_txt, outcome
+	]
 
 func _on_fortify_requested(from_id: StringName, to_id: StringName) -> void:
 	if state == null or _winner_seat >= 0 or _has_modal_open():
@@ -423,6 +473,12 @@ func _on_end_turn() -> void:
 			var ai_res := MatchSimulator.run_ai_turn(state, next_seat, _seasons, _rng)
 			var captures := 0
 			for act in ai_res["actions"]:
+				if act.has("from") and act.has("to") and DisplayServer.get_name() != "headless":
+					_ai_replay_queue.append({
+						"from": act["from"],
+						"to": act["to"],
+						"captured": bool(act.get("captured", false)),
+					})
 				if act.get("captured", false):
 					captures += 1
 			if captures > 0:
@@ -522,8 +578,60 @@ func _check_match_end() -> bool:
 		return true
 	return false
 
+func _on_toggle_intel() -> void:
+	if state == null:
+		return
+	_intel_overlay.visible = not _intel_overlay.visible
+	if _intel_overlay.visible:
+		_intel_body.text = build_intel_summary()
+		_sfx.play_select()
+	_refresh_ui()
+
+func build_intel_summary() -> String:
+	if state == null:
+		return "No active match."
+	var cur_p: Dictionary = state.players[_active_seat]
+	var deity: DeityData = cur_p["deity"]
+	var lines: Array[String] = []
+
+	# 1. Border resources held by active seat
+	var resources: Array[String] = []
+	for n in MatchSimulator.get_owned_nomes(state, _active_seat):
+		if n.supplied_resource != &"":
+			var r_label := "%s (%s)" % [String(n.supplied_resource).capitalize(), String(n.border_nation_id).capitalize()]
+			if not (r_label in resources):
+				resources.append(r_label)
+	lines.append("Border Resources: " + (", ".join(resources) if not resources.is_empty() else "None yet"))
+
+	# 2. Active pacts for this seat
+	var my_pacts: Array[String] = []
+	for pact in state.pacts:
+		if pact.faction_id == _active_seat and not pact.is_exposed:
+			var kind := "Stealth" if pact.is_stealth else "Open"
+			var risk_pct: int = int(round(clampf(pact.exposure_chance_per_turn * deity.stealth_exposure_mult, 0.0, 0.65) * 100.0)) if pact.is_stealth else 0
+			var bonuses: Array[String] = []
+			if pact.troop_replenish_bonus > 0:
+				bonuses.append("+%d Levy" % pact.troop_replenish_bonus)
+			if pact.attack_mod > 0:
+				bonuses.append("+%d Atk" % pact.attack_mod)
+			if pact.defend_mod > 0:
+				bonuses.append("+%d Def" % pact.defend_mod)
+			my_pacts.append("• %s (%s, %d turns, %s, Risk %d%%)" % [
+				String(pact.border_nation_id).capitalize(), kind, pact.turns_active, "/".join(bonuses), risk_pct
+			])
+	lines.append("\nYour Active Pacts:\n" + ("\n".join(my_pacts) if not my_pacts.is_empty() else "• None (select a border Nome to forge one)"))
+
+	# 3. Surfaced stealth rumor clues
+	if not state.active_clues.is_empty():
+		var recent: Array = state.active_clues.slice(maxi(0, state.active_clues.size() - 4))
+		lines.append("\nBorder Rumors & Clues:\n• " + "\n• ".join(recent))
+	else:
+		lines.append("\nBorder Rumors & Clues:\n• The desert frontiers are quiet.")
+
+	return "\n".join(lines)
+
 func _has_modal_open() -> bool:
-	return _handoff_overlay.visible or _story_overlay.visible or _result_overlay.visible
+	return _handoff_overlay.visible or _story_overlay.visible or _result_overlay.visible or _intel_overlay.visible
 
 func _refresh_selection_highlights() -> void:
 	var atk_targets: Array[StringName] = []

@@ -48,6 +48,11 @@ func _initialize() -> void:
 	game.apply_theme(false)
 	game.apply_theme(true)
 	game._on_toggle_mute()
+	game._on_toggle_intel()
+	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
+		_fail("Diplomacy & Intel drawer failed to open or render summary")
+		return
+	game._on_toggle_intel()
 	game._on_cycle_commit_mode()
 	game._on_toggle_fortify_mode()
 

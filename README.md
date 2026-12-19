@@ -9,27 +9,30 @@ Turn-based, hex-grid *Risk*-inspired strategy game set in ancient Egypt, built o
   - `docs/02-architecture-and-portability.md` — Godot 4 hex architecture, offline AI tiers, save/replay boundaries, store adapters.
   - `docs/03-handoff-matrix.md` — Ownership, interfaces, acceptance criteria, and branch conventions.
   - `docs/04-android-build-and-play.md` — Android keystore backup, debug APK sideload, and signed Google Play `.aab` runbook.
+  - `docs/05-store-release-packet.md` — Google Play & Microsoft Store listing copy, asset mapping, privacy declaration, IARC guidance, and QA checklist.
 - `branding/` — Official two-tone icons, animated emblem, banners, splash screens, and `branding/branding.md`.
 - `export_presets.cfg` & `scripts/export_android.sh` — Android (Google Play `.aab` & Debug `.apk`) and Windows export presets with env-injected external keystore signing.
-- `.github/workflows/godot-ci.yml` — Headless Godot 4 CI running determinism and UI smoke tests on push/PR.
+- `.github/workflows/godot-ci.yml` — Headless Godot 4 CI running determinism & UI smoke tests plus downloadable **Windows x64 `.exe`** and **Android Debug `.apk`** build artifacts on every push/PR.
 - `sim/` — Headless, deterministic simulation core (zero scene-tree rendering dependencies):
   - `sim/schema/` — `DeityData`, `NomeData`, `SeasonConfig`, `StealthPact`, `TurnState`.
-  - `sim/core/` — `DeityRegistry`, `BoardGenerator` (42 playable Nomes + 6 impassable terrain blockers), `MatchSimulator` (combat, fortify, monuments, pacts, seasonal economy), `StoryDirector` (Queen Hatshepsut narrative decrees).
+  - `sim/core/` — `DeityRegistry`, `BoardGenerator` (42 playable Nomes + 6 impassable terrain blockers), `MatchSimulator` (combat dice telemetry, fortify, monuments, pacts, seasonal economy), `StoryDirector` (Queen Hatshepsut narrative decrees).
   - `sim/ai/ai_controller.gd` — Easy / Moderate / Hard offline AI scoring loop.
   - `sim/data/deities/` — All 12 patron deity `.tres` resources (`ra`, `amun`, `osiris`, `isis`, `horus`, `anubis`, `seth`, `thoth`, `hathor`, `maat`, `sekhmet`, `bastet`).
   - `sim/data/seasons/` — `akhet.tres`, `peret.tres`, `shemu.tres`.
   - `sim/adapters/` — `StorageAdapter` (`user://` local saves & JSONL turn logs), `StoreAdapter`, and `GooglePlayStoreAdapter` (offline-safe Android Play Billing binding).
 - `scenes/` & `ui/` — Playable two-tone UI vertical slice:
   - `ui/theme_palette.gd` — Strict Pale Cream / Dark Espresso theme generator with Light/Dark mode swap.
-  - `scenes/main.tscn` & `scenes/main.gd` — Title screen with Quorfee branding lockup, Story Mode / Skirmish setup, 12-deity draft, and Continue Saved Campaign.
-  - `scenes/board_view.gd` — Tap-first 42-Nome pointy-top hex board with Android multi-touch pinch-zoom/pan, Nile flood rendering, fortify highlights, and pulse feedback.
-  - `scenes/game_screen.tscn` & `scenes/game_screen.gd` — Adaptive Portrait/Landscape HUD, standings bar, levy deployment, fortify, monuments, open/stealth pacts, Story Decree & Victory/Defeat modals.
+  - `ui/sound_fx.gd` — Zero-dependency procedural Egyptian audio synthesizer with mute toggle.
+  - `scenes/main.tscn` & `scenes/main.gd` — Title screen with Quorfee branding lockup, 1P Story Mode & 2–4P Hotseat sequential deity draft, and Continue Saved Campaign.
+  - `scenes/board_view.gd` — Tap-first 42-Nome pointy-top hex board with Android multi-touch pinch-zoom/pan, vector landmarks, Nile flood rendering, fortify highlights, and animated march arrows.
+  - `scenes/game_screen.tscn` & `scenes/game_screen.gd` — Adaptive Portrait/Landscape HUD, standings bar, Battle Dice Readout, Diplomacy & Intel drawer, animated AI turn playback, Pass-the-Throne Hotseat handoff, and Story Decree / Victory modals.
 - `tests/` — Headless automated test and balance scripts:
-  - `tests/test_sim_determinism.gd` — Topology, deity immutability, Akhet lock, deterministic replay, and save round-trip tests.
-  - `tests/test_ui_smoke.gd` — Scene instantiation, Light/Dark theme toggle, and end-to-end turn smoke check.
-  - `tests/sim_bench.gd` — Headless 500-game balance harness with CSV export, seat-order win rates, and per-deity famine counts.
+  - `tests/test_sim_determinism.gd` — Topology, deity immutability, Akhet lock, fortify, monuments, StoryDirector, Play adapter, deterministic replay, and save round-trip tests.
+  - `tests/test_ui_smoke.gd` — Scene instantiation, Story Mode, Portrait/Landscape switching, Intel drawer, and 2P Hotseat draft + handoff checks.
+  - `tests/sim_bench.gd` — Headless 500-game 4-deity balance harness with CSV export.
+  - `tests/sim_bench_12_deities.gd` — Headless 600-game round-robin balance sweep across all 12 patron deities.
 
-## Running Headless Checks & Balance Harness
+## Running Headless Checks & Balance Harnesses
 ```bash
 # Import project resources / class cache
 godot --headless --path . --import
@@ -40,6 +43,9 @@ godot --headless --path . --script res://tests/test_sim_determinism.gd
 # Run UI scene smoke test
 godot --headless --path . --script res://tests/test_ui_smoke.gd
 
-# Run 500-game balance benchmark (writes user://sim_bench_results.csv)
+# Run 500-game 4-deity balance benchmark (writes user://sim_bench_results.csv)
 godot --headless --path . --script res://tests/sim_bench.gd
+
+# Run 600-game all-12-deity balance sweep (writes user://sim_bench_12_deities.csv)
+godot --headless --path . --script res://tests/sim_bench_12_deities.gd
 ```

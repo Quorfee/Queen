@@ -10,6 +10,7 @@ on:
 
 env:
   GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATE_DIR: 4.8.stable
 
 jobs:
   headless-verify:
@@ -50,3 +51,148 @@ jobs:
       - name: Run UI scene and portrait-landscape smoke tests
         run: |
           godot --headless --path . --script res://tests/test_ui_smoke.gd
+
+  build-windows:
+    needs: headless-verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-x86_64-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot Linux x86_64
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+
+      - name: Cache Godot export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-templates-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q -o /tmp/templates.tpz -d /tmp/templates-unpack
+          mv /tmp/templates-unpack/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          rm -rf /tmp/templates.tpz /tmp/templates-unpack
+
+      - name: Import and export Windows x64 executable
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --headless --path . --import
+          mkdir -p build/windows
+          "$HOME/.local/bin/godot" --headless --path . --export-release "Windows Desktop" build/windows/QueenOfTheNile.exe
+          ls -lh build/windows/QueenOfTheNile.exe
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: queen-of-the-nile-windows-x64
+          path: build/windows/QueenOfTheNile.exe
+          if-no-files-found: error
+
+  build-android-debug:
+    needs: headless-verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-x86_64-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot Linux x86_64
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+
+      - name: Cache Godot export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-templates-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q -o /tmp/templates.tpz -d /tmp/templates-unpack
+          mv /tmp/templates-unpack/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          rm -rf /tmp/templates.tpz /tmp/templates-unpack
+
+      - name: Configure Android SDK, debug keystore, and export APK
+        run: |
+          mkdir -p "$HOME/.local/share/godot/keystores"
+          KEYSTORE="$HOME/.local/share/godot/keystores/debug.keystore"
+          if [[ ! -f "$KEYSTORE" ]]; then
+            keytool -genkeypair -v -keystore "$KEYSTORE" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          "$HOME/.local/bin/godot" --headless --path . --import
+
+          SETTINGS="$HOME/.config/godot/editor_settings-4.8.tres"
+          python3 - "$SETTINGS" "$ANDROID_HOME" "$JAVA_HOME" "$KEYSTORE" <<'PY'
+          import sys, re
+          path, sdk, java, ks = sys.argv[1:5]
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+          updates = {
+              'export/android/android_sdk_path': sdk,
+              'export/android/java_sdk_path': java,
+              'export/android/debug_keystore': ks,
+              'export/android/debug_keystore_pass': 'android',
+          }
+          for key, val in updates.items():
+              line = f'{key} = "{val}"'
+              pattern = rf'^{re.escape(key)}\s*=.*$'
+              if re.search(pattern, text, flags=re.M):
+                  text = re.sub(pattern, line, text, flags=re.M)
+              else:
+                  text += "\n" + line + "\n"
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(text)
+          PY
+
+          GODOT_BIN="$HOME/.local/bin/godot" ./scripts/export_android.sh debug
+          ls -lh build/android/queen-of-the-nile-debug.apk
+
+      - name: Upload Android Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: queen-of-the-nile-android-debug-apk
+          path: build/android/queen-of-the-nile-debug.apk
+          if-no-files-found: error
