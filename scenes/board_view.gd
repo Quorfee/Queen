@@ -35,7 +35,8 @@ var _pinch_start_dist: float = 0.0
 var _pinch_start_zoom: float = 1.0
 var _touch_moved: bool = false
 
-# Expanding ring feedback (matches animated emblem pulse)
+# Expanding ring & march arrow feedback (matches animated emblem pulse)
+var _flash_from_id: StringName = &""
 var _flash_nome_id: StringName = &""
 var _flash_timer: float = 0.0
 var _pulse_phase: float = 0.0
@@ -72,8 +73,15 @@ func set_selection(nome_id: StringName, attack_list: Array[StringName], fortify_
 	queue_redraw()
 
 func flash_nome(nome_id: StringName) -> void:
+	_flash_from_id = &""
 	_flash_nome_id = nome_id
 	_flash_timer = 0.65
+	queue_redraw()
+
+func flash_action(from_id: StringName, to_id: StringName) -> void:
+	_flash_from_id = from_id
+	_flash_nome_id = to_id
+	_flash_timer = 0.75
 	queue_redraw()
 
 func reset_camera() -> void:
@@ -299,14 +307,23 @@ func _draw() -> void:
 			var fort_pts := _hex_polygon(center, r * pulse_scale)
 			_draw_polyline_closed(fort_pts, txt_col, 2.3)
 
-		# Religious site diamond pip
-		if nome.is_religious_site:
+		# Landmark glyphs: Stepped Pyramid (Giza/Memphis), Sacred Diamond, or Oasis ripple
+		if nome.id == &"giza" or nome.id == &"memphis":
+			var p_c := center + Vector2(0, -r * 0.56)
+			var pw := r * 0.22
+			var ph := r * 0.16
+			draw_colored_polygon(PackedVector2Array([
+				p_c + Vector2(0, -ph), p_c + Vector2(pw, ph * 0.7), p_c + Vector2(-pw, ph * 0.7)
+			]), txt_col)
+		elif nome.is_religious_site:
 			var d_c := center + Vector2(0, -r * 0.58)
 			var ds := r * 0.13
 			draw_colored_polygon(PackedVector2Array([
 				d_c + Vector2(0, -ds), d_c + Vector2(ds, 0),
 				d_c + Vector2(0, ds), d_c + Vector2(-ds, 0)
 			]), txt_col)
+		elif nome.terrain == NomeData.Terrain.OASIS:
+			draw_arc(center + Vector2(0, -r * 0.54), r * 0.14, 0.2, PI - 0.2, 10, txt_col, 1.4, true)
 
 		# Border nation small square marker on bottom-left
 		if nome.border_nation_id != &"":
@@ -341,13 +358,28 @@ func _draw() -> void:
 	# 3. Nile River spine
 	_draw_nile_hint(r, ink_col, bg_col, season == SeasonConfig.Season.AKHET)
 
-	# 4. Heroic expanding shockwave ring on combat / monument / fortify event
+	# 4. Animated march/attack arrow and heroic expanding shockwave ring
 	if _flash_timer > 0.0 and _hex_centers.has(_flash_nome_id):
-		var progress: float = 1.0 - (_flash_timer / 0.65)
-		var ring_r: float = r * (0.45 + progress * 0.95)
+		var progress: float = clampf(1.0 - (_flash_timer / 0.75), 0.0, 1.0)
 		var ring_col := ink_col
 		ring_col.a = clampf(1.0 - progress, 0.0, 1.0)
-		draw_arc(_hex_centers[_flash_nome_id], ring_r, 0.0, TAU, 32, ring_col, 3.2, true)
+		var dst_pt: Vector2 = _hex_centers[_flash_nome_id]
+
+		if _flash_from_id != &"" and _hex_centers.has(_flash_from_id):
+			var src_pt: Vector2 = _hex_centers[_flash_from_id]
+			var tip_pt: Vector2 = src_pt.lerp(dst_pt, minf(1.0, progress * 1.6))
+			draw_line(src_pt, tip_pt, ring_col, maxf(2.5, r * 0.10), true)
+			var dir := (dst_pt - src_pt).normalized()
+			var perp := Vector2(-dir.y, dir.x)
+			var head_len := r * 0.28
+			draw_colored_polygon(PackedVector2Array([
+				tip_pt,
+				tip_pt - dir * head_len + perp * (head_len * 0.55),
+				tip_pt - dir * head_len - perp * (head_len * 0.55),
+			]), ring_col)
+
+		var ring_r: float = r * (0.45 + progress * 0.95)
+		draw_arc(dst_pt, ring_r, 0.0, TAU, 32, ring_col, 3.2, true)
 
 func _draw_nile_hint(r: float, ink_col: Color, bg_col: Color, flooded: bool) -> void:
 	var spine: Array[StringName] = [

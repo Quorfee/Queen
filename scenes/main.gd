@@ -3,48 +3,57 @@ class_name MainMenu
 extends Control
 
 ## Entry scene for Queen of the Nile:
-## Official two-tone branding lockup, Story Mode / Skirmish setup, 12-deity draft,
-## Light/Dark mode switch, and Continue Saved Campaign.
+## Official two-tone branding lockup, 1-4 Human Hotseat & Story Mode selector,
+## sequential turn-order Patron Deity draft, Light/Dark toggle, and save resume.
 
 const GAME_SCENE := preload("res://scenes/game_screen.tscn")
 
 var dark_mode: bool = true
 var _deities: Dictionary = {}
-var _selected_deity_id: StringName = &"ra"
+var _human_count: int = 1 # 1 = Story Mode vs 3 AI; 2..4 = Hotseat pass-and-play
 var _selected_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE
-var _story_mode: bool = true
+var _drafted_deities: Array[StringName] = [] # Locked-in deities for seats 0.._human_count-1
+var _available_deities: Array[StringName] = []
+var _preview_deity_id: StringName = &"ra"
 var _active_game: GameScreen = null
 
 @onready var _bg_rect: ColorRect = $BgRect
 @onready var _menu_layer: Control = $MenuLayer
-@onready var _banner_rect: TextureRect = $MenuLayer/MenuMargin/MenuVBox/BannerRect
 @onready var _mode_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ModeOption
 @onready var _diff_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/DiffOption
 @onready var _theme_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ThemeBtn
-@onready var _deity_option: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DeityOption
+@onready var _draft_status_label: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftStatusLabel
+@onready var _deity_option: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow/DeityOption
+@onready var _lock_draft_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow/LockDraftBtn
+@onready var _reset_draft_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow/ResetDraftBtn
 @onready var _deity_lore: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DeityLoreLabel
 @onready var _deity_stats: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DeityStatsLabel
+@onready var _roster_label: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/RosterLabel
 @onready var _start_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/StartBtn
 @onready var _continue_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/ContinueBtn
 
 func _ready() -> void:
 	_deities = DeityRegistry.load_all_deities()
-	_populate_options()
+	_populate_static_options()
 	_mode_btn.item_selected.connect(_on_mode_changed)
 	_diff_btn.item_selected.connect(_on_diff_changed)
 	_deity_option.item_selected.connect(_on_deity_changed)
+	_lock_draft_btn.pressed.connect(_on_lock_draft_pressed)
+	_reset_draft_btn.pressed.connect(_reset_draft)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_start_btn.pressed.connect(_on_start_pressed)
 	_continue_btn.pressed.connect(_on_continue_pressed)
 
 	_apply_theme(dark_mode)
-	_refresh_deity_preview()
+	_reset_draft()
 	_refresh_continue_btn()
 
-func _populate_options() -> void:
+func _populate_static_options() -> void:
 	_mode_btn.clear()
-	_mode_btn.add_item("Story Mode (Queen vs 3 AI)", 0)
-	_mode_btn.add_item("Skirmish (4-Player Draft)", 1)
+	_mode_btn.add_item("1P Story Mode (vs 3 AI)", 1)
+	_mode_btn.add_item("2P Hotseat (+2 AI)", 2)
+	_mode_btn.add_item("3P Hotseat (+1 AI)", 3)
+	_mode_btn.add_item("4P Hotseat (All Human)", 4)
 	_mode_btn.select(0)
 
 	_diff_btn.clear()
@@ -53,38 +62,99 @@ func _populate_options() -> void:
 	_diff_btn.add_item("AI: Hard", AIController.Difficulty.HARD)
 	_diff_btn.select(1)
 
+func _reset_draft() -> void:
+	_drafted_deities.clear()
+	_refresh_draft_ui()
+
+func _refresh_draft_ui() -> void:
+	_available_deities.clear()
 	_deity_option.clear()
-	for idx in range(DeityRegistry.DEITY_ORDER.size()):
-		var d_id: StringName = DeityRegistry.DEITY_ORDER[idx]
-		var d: DeityData = _deities[d_id]
-		_deity_option.add_item("Patron Deity: %s" % d.display_name, idx)
-	_deity_option.select(0)
+
+	for d_id in DeityRegistry.DEITY_ORDER:
+		if not (d_id in _drafted_deities):
+			_available_deities.append(d_id)
+			var d: DeityData = _deities[d_id]
+			_deity_option.add_item("Patron: %s" % d.display_name)
+
+	if not _available_deities.is_empty():
+		_deity_option.select(0)
+		_preview_deity_id = _available_deities[0]
+
+	var is_hotseat: bool = (_human_count > 1)
+	var draft_complete: bool = (_drafted_deities.size() >= _human_count)
+
+	_lock_draft_btn.visible = is_hotseat and not draft_complete
+	_reset_draft_btn.visible = is_hotseat and not _drafted_deities.is_empty()
+	_deity_option.disabled = (is_hotseat and draft_complete)
+
+	if not is_hotseat:
+		_draft_status_label.text = "Seat I (Queen Hatshepsut) — Choose Patron Deity"
+		_start_btn.disabled = false
+		_start_btn.text = "Begin Reign"
+	elif not draft_complete:
+		var seat_idx: int = _drafted_deities.size()
+		_draft_status_label.text = "Turn-Order Draft: Player %s — Pick Patron Deity" % ThemePalette.faction_sigil(seat_idx)
+		_lock_draft_btn.text = "Draft %s" % ThemePalette.faction_sigil(seat_idx)
+		_start_btn.disabled = true
+		_start_btn.text = "Draft %d/%d Complete" % [_drafted_deities.size(), _human_count]
+	else:
+		_draft_status_label.text = "All %d Human Patrons Drafted — Ready for Battle!" % _human_count
+		_start_btn.disabled = false
+		_start_btn.text = "Start %dP Hotseat" % _human_count
+
+	_refresh_deity_preview()
+	_refresh_roster_preview()
+
+func _refresh_roster_preview() -> void:
+	var parts: Array[String] = []
+	for seat in range(4):
+		var sigil := ThemePalette.faction_sigil(seat)
+		if seat < _human_count:
+			if _human_count == 1:
+				var d: DeityData = _deities.get(_preview_deity_id, null)
+				parts.append("%s %s (Queen)" % [sigil, d.display_name if d != null else "Ra"])
+			elif seat < _drafted_deities.size():
+				var d: DeityData = _deities.get(_drafted_deities[seat], null)
+				parts.append("%s %s" % [sigil, d.display_name if d != null else "?"])
+			elif seat == _drafted_deities.size():
+				parts.append("%s [Drafting]" % sigil)
+			else:
+				parts.append("%s [Waiting]" % sigil)
+		else:
+			parts.append("%s AI" % sigil)
+	_roster_label.text = "Roster: " + " · ".join(parts)
 
 func _apply_theme(is_dark: bool) -> void:
 	dark_mode = is_dark
 	theme = ThemePalette.build_theme(dark_mode)
 	_bg_rect.color = ThemePalette.bg(dark_mode)
-	_theme_btn.text = "Switch to Light Mode" if dark_mode else "Switch to Dark Mode"
-
-	# Banner lockup looks crisp on dark espresso ground; tint cleanly if needed
-	if _banner_rect != null:
-		_banner_rect.visible = true
+	_theme_btn.text = "Light" if dark_mode else "Dark"
 
 func _on_toggle_theme() -> void:
 	_apply_theme(not dark_mode)
 
 func _on_mode_changed(idx: int) -> void:
-	_story_mode = (idx == 0)
+	_human_count = _mode_btn.get_item_id(idx)
+	_diff_btn.disabled = (_human_count >= 4)
+	_reset_draft()
 
 func _on_diff_changed(idx: int) -> void:
 	_selected_difficulty = _diff_btn.get_item_id(idx) as AIController.Difficulty
 
 func _on_deity_changed(idx: int) -> void:
-	_selected_deity_id = DeityRegistry.DEITY_ORDER[idx]
-	_refresh_deity_preview()
+	if idx >= 0 and idx < _available_deities.size():
+		_preview_deity_id = _available_deities[idx]
+		_refresh_deity_preview()
+		_refresh_roster_preview()
+
+func _on_lock_draft_pressed() -> void:
+	if _drafted_deities.size() >= _human_count or _available_deities.is_empty():
+		return
+	_drafted_deities.append(_preview_deity_id)
+	_refresh_draft_ui()
 
 func _refresh_deity_preview() -> void:
-	var d: DeityData = _deities.get(_selected_deity_id, null)
+	var d: DeityData = _deities.get(_preview_deity_id, null)
 	if d == null:
 		return
 	_deity_lore.text = "%s — %s" % [d.display_name, d.lore_summary]
@@ -117,8 +187,13 @@ func _launch_game(loaded_state: TurnState) -> void:
 
 	if loaded_state != null:
 		_active_game.load_existing_match(loaded_state)
+	elif _human_count == 1:
+		_active_game.start_new_match(_preview_deity_id, _selected_difficulty, true)
 	else:
-		_active_game.start_new_match(_selected_deity_id, _selected_difficulty, _story_mode)
+		var human_seats: Array[int] = []
+		for seat in range(_human_count):
+			human_seats.append(seat)
+		_active_game.start_new_match_custom(_drafted_deities, human_seats, _selected_difficulty, false)
 
 func _on_return_to_menu() -> void:
 	if _active_game != null:

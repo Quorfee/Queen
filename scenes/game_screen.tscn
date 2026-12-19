@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scenes/game_screen.gd" id="1_game"]
 [ext_resource type="Script" path="res://scenes/board_view.gd" id="2_board"]
+[ext_resource type="Script" path="res://ui/sound_fx.gd" id="3_sfx"]
 
 [node name="GameScreen" type="Control"]
 layout_mode = 3
@@ -11,6 +12,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_game")
+
+[node name="SoundFX" type="Node" parent="."]
+script = ExtResource("3_sfx")
 
 [node name="BgRect" type="ColorRect" parent="."]
 layout_mode = 1
@@ -46,7 +50,7 @@ theme_override_constants/separation = 4
 
 [node name="TopRow" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar/TopVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="HeaderLabel" type="Label" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
 layout_mode = 2
@@ -54,18 +58,23 @@ size_flags_horizontal = 3
 text = "Year 1 · Wk 18 · Peret (Growth)"
 clip_text = true
 
+[node name="MuteBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
+custom_minimum_size = Vector2(58, 40)
+layout_mode = 2
+text = "SFX"
+
 [node name="ThemeBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
-custom_minimum_size = Vector2(64, 40)
+custom_minimum_size = Vector2(58, 40)
 layout_mode = 2
 text = "Dark"
 
 [node name="SaveBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
-custom_minimum_size = Vector2(64, 40)
+custom_minimum_size = Vector2(58, 40)
 layout_mode = 2
 text = "Save"
 
 [node name="MenuBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/TopRow"]
-custom_minimum_size = Vector2(64, 40)
+custom_minimum_size = Vector2(58, 40)
 layout_mode = 2
 text = "Menu"
 
@@ -103,18 +112,24 @@ layout_mode = 2
 alignment = 2
 theme_override_constants/separation = 8
 
+[node name="LegendLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "▲ Pyramid · ◆ Sacred · □ Border · ● Low Grain"
+clip_text = true
+
 [node name="ZoomOutBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
-custom_minimum_size = Vector2(48, 42)
+custom_minimum_size = Vector2(46, 42)
 layout_mode = 2
 text = "−"
 
 [node name="ResetCamBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
-custom_minimum_size = Vector2(84, 42)
+custom_minimum_size = Vector2(78, 42)
 layout_mode = 2
 text = "Fit Map"
 
 [node name="ZoomInBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
-custom_minimum_size = Vector2(48, 42)
+custom_minimum_size = Vector2(46, 42)
 layout_mode = 2
 text = "+"
 
@@ -127,7 +142,7 @@ theme_override_constants/separation = 8
 
 [node name="NomeInfoLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox"]
 layout_mode = 2
-text = "Tap one of your Nomes (Sigil I) to inspect, deploy, fortify, or attack."
+text = "Tap one of your Nomes to inspect, deploy, fortify, or attack."
 autowrap_mode = 2
 
 [node name="ChronicleLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox"]
@@ -195,6 +210,39 @@ text = "Stealth Pact"
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 text = "End Turn"
+
+[node name="HandoffOverlay" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HandoffPanel" type="PanelContainer" parent="HandoffOverlay"]
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+
+[node name="HandoffVBox" type="VBoxContainer" parent="HandoffOverlay/HandoffPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HandoffTitle" type="Label" parent="HandoffOverlay/HandoffPanel/HandoffVBox"]
+layout_mode = 2
+text = "Pass the Throne"
+horizontal_alignment = 1
+
+[node name="HandoffBody" type="Label" parent="HandoffOverlay/HandoffPanel/HandoffVBox"]
+layout_mode = 2
+text = "Pass device to next Pharaoh."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="TakeCommandBtn" type="Button" parent="HandoffOverlay/HandoffPanel/HandoffVBox"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+text = "Take Command"
 
 [node name="StoryOverlay" type="CenterContainer" parent="."]
 visible = false

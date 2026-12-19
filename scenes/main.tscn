@@ -32,17 +32,17 @@ grow_vertical = 2
 [node name="MenuMargin" type="MarginContainer" parent="MenuLayer"]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 24
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
 
 [node name="MenuVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 
 [node name="BannerRect" type="TextureRect" parent="MenuLayer/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(460, 144)
+custom_minimum_size = Vector2(460, 140)
 layout_mode = 2
 texture = ExtResource("2_banner")
 expand_mode = 1
@@ -58,26 +58,52 @@ layout_mode = 2
 
 [node name="SetupVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="ConfigRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="ModeOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="DiffOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="ThemeBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
+custom_minimum_size = Vector2(88, 44)
 layout_mode = 2
 text = "Light"
 
-[node name="DeityOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+[node name="DraftStatusLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
 layout_mode = 2
+text = "Seat I (Queen Hatshepsut) — Choose Patron Deity"
+autowrap_mode = 2
+
+[node name="DraftRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DeityOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LockDraftBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow"]
+visible = false
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
+text = "Draft Seat"
+
+[node name="ResetDraftBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow"]
+visible = false
+custom_minimum_size = Vector2(72, 44)
+layout_mode = 2
+text = "Reset"
 
 [node name="DeityLoreLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
 layout_mode = 2
@@ -89,18 +115,23 @@ layout_mode = 2
 text = "Replenish +1 | Attack +1 | Defend +1"
 autowrap_mode = 2
 
+[node name="RosterLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+text = "Roster: I Ra · II AI · III AI · IV AI"
+autowrap_mode = 2
+
 [node name="ButtonsRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="StartBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/ButtonsRow"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Begin Reign"
 
 [node name="ContinueBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/ButtonsRow"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Continue Saved Campaign"

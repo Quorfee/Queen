@@ -3,8 +3,8 @@ class_name GameScreen
 extends Control
 
 ## Adaptive Portrait/Landscape Strategy Match Screen for Queen of the Nile.
-## Drives human taps, fortify/attack/monument/pact actions, Story Mode decrees,
-## offline AI turns, and local user:// auto-saves.
+## Supports 1-Player Story Mode and 2-4 Player Hotseat Pass-and-Play with
+## procedural Egyptian SoundFX, Story Decrees, Fortify, Monuments, and auto-saves.
 
 signal return_to_menu_requested
 
@@ -14,19 +14,23 @@ var state: TurnState = null
 var dark_mode: bool = false
 var _seasons: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
+var _active_seat: int = 0
 var _selected_id: StringName = &""
 var _winner_seat: int = -1
 var _fortify_mode: bool = false
 var _commit_mode: CommitMode = CommitMode.MAX
 var _log_lines: Array[String] = []
 var _pending_story_event: Dictionary = {}
-var _last_deity_id: StringName = &"ra"
+var _last_drafted_deities: Array[StringName] = [&"ra"]
+var _last_human_seats: Array[int] = [0]
 var _last_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE
 var _last_story_mode: bool = true
 
+@onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
 @onready var _header_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HeaderLabel
 @onready var _stats_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/StatsLabel
+@onready var _mute_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MuteBtn
 @onready var _theme_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/ThemeBtn
 @onready var _save_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/SaveBtn
 @onready var _menu_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MenuBtn
@@ -49,6 +53,11 @@ var _last_story_mode: bool = true
 @onready var _stealth_pact_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CivicRow/StealthPactBtn
 @onready var _end_turn_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/EndTurnBtn
 
+@onready var _handoff_overlay: CenterContainer = $HandoffOverlay
+@onready var _handoff_title: Label = $HandoffOverlay/HandoffPanel/HandoffVBox/HandoffTitle
+@onready var _handoff_body: Label = $HandoffOverlay/HandoffPanel/HandoffVBox/HandoffBody
+@onready var _take_command_btn: Button = $HandoffOverlay/HandoffPanel/HandoffVBox/TakeCommandBtn
+
 @onready var _story_overlay: CenterContainer = $StoryOverlay
 @onready var _story_title: Label = $StoryOverlay/StoryPanel/StoryVBox/StoryTitle
 @onready var _story_body: Label = $StoryOverlay/StoryPanel/StoryVBox/StoryBody
@@ -67,6 +76,7 @@ func _ready() -> void:
 	_board_view.nome_selected.connect(_on_nome_selected)
 	_board_view.attack_requested.connect(_on_attack_requested)
 	_board_view.fortify_requested.connect(_on_fortify_requested)
+	_mute_btn.pressed.connect(_on_toggle_mute)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
 	_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
@@ -82,9 +92,12 @@ func _ready() -> void:
 	_open_pact_btn.pressed.connect(func() -> void: _on_forge_pact(false))
 	_stealth_pact_btn.pressed.connect(func() -> void: _on_forge_pact(true))
 	_end_turn_btn.pressed.connect(_on_end_turn)
+	_take_command_btn.pressed.connect(_on_take_command)
 	_choice_btn_a.pressed.connect(func() -> void: _resolve_story_choice(0))
 	_choice_btn_b.pressed.connect(func() -> void: _resolve_story_choice(1))
-	_play_again_btn.pressed.connect(func() -> void: start_new_match(_last_deity_id, _last_difficulty, _last_story_mode))
+	_play_again_btn.pressed.connect(func() -> void:
+		start_new_match_custom(_last_drafted_deities, _last_human_seats, _last_difficulty, _last_story_mode)
+	)
 	_result_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
 
 	apply_theme(dark_mode)
@@ -109,7 +122,17 @@ func start_new_match(
 	is_story_mode: bool,
 	seed_val: int = 0
 ) -> void:
-	_last_deity_id = player_deity_id
+	start_new_match_custom([player_deity_id], [0], difficulty, is_story_mode, seed_val)
+
+func start_new_match_custom(
+	drafted_deities: Array[StringName],
+	human_seats: Array[int],
+	difficulty: AIController.Difficulty,
+	is_story_mode: bool,
+	seed_val: int = 0
+) -> void:
+	_last_drafted_deities = drafted_deities.duplicate()
+	_last_human_seats = human_seats.duplicate()
 	_last_difficulty = difficulty
 	_last_story_mode = is_story_mode
 
@@ -120,31 +143,43 @@ func start_new_match(
 		_rng.seed = seed_val
 
 	var lineup: Array[DeityData] = []
-	var player_deity := DeityRegistry.instantiate_deity(player_deity_id)
-	if player_deity == null:
-		player_deity = DeityRegistry.instantiate_deity(&"ra")
-	lineup.append(player_deity)
+	var used_ids: Array[StringName] = []
+	for d_id in drafted_deities:
+		var inst := DeityRegistry.instantiate_deity(d_id)
+		if inst != null and not (inst.id in used_ids):
+			lineup.append(inst)
+			used_ids.append(inst.id)
 
 	var pool: Array[StringName] = []
 	for d_id in DeityRegistry.DEITY_ORDER:
-		if d_id != player_deity.id:
+		if not (d_id in used_ids):
 			pool.append(d_id)
-	for _i in range(3):
+
+	while lineup.size() < 4 and not pool.is_empty():
 		var pick_idx: int = _rng.randi_range(0, pool.size() - 1)
 		lineup.append(DeityRegistry.instantiate_deity(pool[pick_idx]))
 		pool.remove_at(pick_idx)
 
-	state = MatchSimulator.create_match_state(lineup, _rng, [0], difficulty, is_story_mode)
+	state = MatchSimulator.create_match_state(lineup, _rng, human_seats, difficulty, is_story_mode)
+	for seat in human_seats:
+		if not is_story_mode and seat >= 0 and seat < state.players.size():
+			var d_name: String = (state.players[seat]["deity"] as DeityData).display_name
+			state.players[seat]["name"] = "Pharaoh %s (%s)" % [ThemePalette.faction_sigil(seat), d_name]
+
+	_active_seat = human_seats[0] if not human_seats.is_empty() else 0
+	state.current_player_idx = _active_seat
 	_winner_seat = -1
 	_selected_id = &""
 	_fortify_mode = false
 	_pending_story_event = {}
+	_handoff_overlay.visible = false
 	_story_overlay.visible = false
 	_result_overlay.visible = false
 	_log_lines.clear()
 
-	var report := MatchSimulator.begin_player_turn(state, 0, _seasons, _rng)
-	_push_log("Reign begins under %s! +%d levies ready." % [player_deity.display_name, int(report["replenished"])])
+	var report := MatchSimulator.begin_player_turn(state, _active_seat, _seasons, _rng)
+	var p: Dictionary = state.players[_active_seat]
+	_push_log("%s takes command! +%d levies ready." % [p["name"], int(report["replenished"])])
 	_board_view.set_state(state)
 	_board_view.reset_camera()
 	_check_story_event()
@@ -155,10 +190,12 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	state = loaded_state
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = state.rng_seed + state.year * 100 + state.week
+	_active_seat = clampi(state.current_player_idx, 0, maxi(0, state.players.size() - 1))
 	_winner_seat = MatchSimulator.check_winner(state)
 	_selected_id = &""
 	_fortify_mode = false
 	_pending_story_event = {}
+	_handoff_overlay.visible = false
 	_story_overlay.visible = false
 	_result_overlay.visible = (_winner_seat >= 0)
 	_log_lines.clear()
@@ -177,6 +214,19 @@ func apply_theme(is_dark: bool) -> void:
 		_board_view.set_dark_mode(dark_mode)
 	if _theme_btn != null:
 		_theme_btn.text = "Light" if dark_mode else "Dark"
+
+func _is_multi_human() -> bool:
+	if state == null:
+		return false
+	var humans := 0
+	for p in state.players:
+		if not bool(p.get("is_ai", true)):
+			humans += 1
+	return humans > 1
+
+func _on_toggle_mute() -> void:
+	_sfx.set_muted(not _sfx.muted)
+	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
 
 func _on_toggle_theme() -> void:
 	apply_theme(not dark_mode)
@@ -199,15 +249,19 @@ func _on_cycle_commit_mode() -> void:
 		CommitMode.SAFE:
 			_commit_mode = CommitMode.MAX
 			_commit_mode_btn.text = "Attack: Max"
+	_sfx.play_select()
 
 func _on_toggle_fortify_mode() -> void:
 	_fortify_mode = not _fortify_mode
 	_fortify_btn.text = "Fortify: ON" if _fortify_mode else "Fortify"
+	_sfx.play_select()
 	_refresh_selection_highlights()
 	_refresh_ui()
 
 func _on_nome_selected(nome_id: StringName) -> void:
 	_selected_id = nome_id
+	if nome_id != &"":
+		_sfx.play_select()
 	_refresh_selection_highlights()
 	_refresh_ui()
 
@@ -223,24 +277,28 @@ func _compute_commit_troops(src: NomeData) -> int:
 	return avail
 
 func _on_attack_requested(from_id: StringName, to_id: StringName) -> void:
-	if state == null or _winner_seat >= 0 or _story_overlay.visible:
+	if state == null or _winner_seat >= 0 or _has_modal_open():
 		return
 	var src: NomeData = state.nomes[from_id]
 	var dst: NomeData = state.nomes[to_id]
 	var commit: int = _compute_commit_troops(src)
-	var res := MatchSimulator.resolve_attack(state, from_id, to_id, 0, commit, _rng)
+	var res := MatchSimulator.resolve_attack(state, from_id, to_id, _active_seat, commit, _rng)
 	if not res["ok"]:
 		_push_log(res["reason"])
 	else:
-		_board_view.flash_nome(to_id)
+		_board_view.flash_action(from_id, to_id)
+		if res["captured"]:
+			_sfx.play_capture()
+			_selected_id = to_id
+		else:
+			_sfx.play_clash()
 		var verb := "captured" if res["captured"] else "clashed at"
-		var msg := "You %s %s (lost %d, enemy lost %d)%s." % [
-			verb, dst.display_name, int(res["atk_losses"]), int(res["def_losses"]),
+		var msg := "%s %s %s (lost %d, enemy lost %d)%s." % [
+			state.players[_active_seat]["name"], verb, dst.display_name,
+			int(res["atk_losses"]), int(res["def_losses"]),
 			" — storm backfire!" if res["catastrophe"] else ""
 		]
 		_push_log(msg)
-		if res["captured"]:
-			_selected_id = to_id
 		_check_match_end()
 		if _winner_seat < 0:
 			_check_story_event()
@@ -248,13 +306,14 @@ func _on_attack_requested(from_id: StringName, to_id: StringName) -> void:
 	_refresh_ui()
 
 func _on_fortify_requested(from_id: StringName, to_id: StringName) -> void:
-	if state == null or _winner_seat >= 0 or _story_overlay.visible:
+	if state == null or _winner_seat >= 0 or _has_modal_open():
 		return
 	var src: NomeData = state.nomes[from_id]
 	var move_amt: int = _compute_commit_troops(src)
-	var res := MatchSimulator.fortify_troops(state, from_id, to_id, 0, move_amt)
+	var res := MatchSimulator.fortify_troops(state, from_id, to_id, _active_seat, move_amt)
 	if res["ok"]:
-		_board_view.flash_nome(to_id)
+		_board_view.flash_action(from_id, to_id)
+		_sfx.play_deploy()
 		_push_log("Fortified %s with +%d troops from %s." % [
 			state.nomes[to_id].display_name, int(res["moved"]), src.display_name
 		])
@@ -269,10 +328,11 @@ func _on_fortify_requested(from_id: StringName, to_id: StringName) -> void:
 func _deploy_to_selected(amount: int) -> void:
 	if state == null or _selected_id == &"" or _winner_seat >= 0:
 		return
-	var pool: int = int(state.players[0].get("reinforcements", 0))
+	var pool: int = int(state.players[_active_seat].get("reinforcements", 0))
 	var to_place: int = pool if amount < 0 else mini(amount, pool)
-	if MatchSimulator.deploy_reinforcement_to_nome(state, 0, _selected_id, to_place):
+	if MatchSimulator.deploy_reinforcement_to_nome(state, _active_seat, _selected_id, to_place):
 		_board_view.flash_nome(_selected_id)
+		_sfx.play_deploy()
 		_push_log("Deployed +%d levies to %s." % [to_place, state.nomes[_selected_id].display_name])
 		_refresh_selection_highlights()
 		_refresh_ui()
@@ -280,9 +340,10 @@ func _deploy_to_selected(amount: int) -> void:
 func _on_improve_granary() -> void:
 	if state == null or _selected_id == &"" or _winner_seat >= 0:
 		return
-	var res := MatchSimulator.improve_granary(state, 0, _selected_id)
+	var res := MatchSimulator.improve_granary(state, _active_seat, _selected_id)
 	if res["ok"]:
 		_board_view.flash_nome(_selected_id)
+		_sfx.play_select()
 		_push_log("Expanded granaries in %s (-%d gold)." % [state.nomes[_selected_id].display_name, int(res["cost"])])
 	else:
 		_push_log(res["reason"])
@@ -291,9 +352,10 @@ func _on_improve_granary() -> void:
 func _on_build_monument() -> void:
 	if state == null or _selected_id == &"" or _winner_seat >= 0:
 		return
-	var res := MatchSimulator.build_monument(state, 0, _selected_id)
+	var res := MatchSimulator.build_monument(state, _active_seat, _selected_id)
 	if res["ok"]:
 		_board_view.flash_nome(_selected_id)
+		_sfx.play_monument()
 		_push_log("Raised a Monument at %s (-%d gold, +2 levies, unrest calmed)!" % [
 			state.nomes[_selected_id].display_name, int(res["cost"])
 		])
@@ -306,8 +368,9 @@ func _on_forge_pact(is_stealth: bool) -> void:
 	if state == null or _selected_id == &"" or _winner_seat >= 0:
 		return
 	var nome: NomeData = state.nomes[_selected_id]
-	var res := MatchSimulator.forge_border_pact(state, 0, nome.border_nation_id, is_stealth, _rng)
+	var res := MatchSimulator.forge_border_pact(state, _active_seat, nome.border_nation_id, is_stealth, _rng)
 	if res["ok"]:
+		_sfx.play_select()
 		var kind := "stealth pact" if is_stealth else "open trade pact"
 		_push_log("Forged %s with %s!" % [kind, String(nome.border_nation_id).capitalize()])
 	else:
@@ -315,56 +378,96 @@ func _on_forge_pact(is_stealth: bool) -> void:
 	_refresh_ui()
 
 func _on_end_turn() -> void:
-	if state == null or _winner_seat >= 0 or _story_overlay.visible:
+	if state == null or _winner_seat >= 0 or _has_modal_open():
 		return
 
 	_fortify_mode = false
 	_fortify_btn.text = "Fortify"
-	MatchSimulator.deploy_reinforcements_auto(state, 0, _rng)
+	MatchSimulator.deploy_reinforcements_auto(state, _active_seat, _rng)
 
-	for seat in range(1, state.players.size()):
-		state.current_player_idx = seat
-		var ai_res := MatchSimulator.run_ai_turn(state, seat, _seasons, _rng)
-		var captures := 0
-		for act in ai_res["actions"]:
-			if act.get("captured", false):
-				captures += 1
-		if captures > 0:
-			_push_log("%s captured %d Nome(s)." % [state.players[seat]["name"], captures])
-		if _check_match_end():
+	var prev_season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
+	var seat_count: int = state.players.size()
+	var next_seat: int = _active_seat + 1
+
+	# Step through remaining seats in the week; wrap to next week after Seat 3
+	for _guard in range(seat_count * 2):
+		if next_seat >= seat_count:
+			next_seat = 0
+			var week_rep := MatchSimulator.advance_week(state, _seasons, _rng)
+			var new_season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
+			if int(week_rep["total_famines"]) > 0:
+				_sfx.play_famine()
+				_push_log("Famine struck %d Nome(s) across the valley!" % int(week_rep["total_famines"]))
+			elif new_season != prev_season:
+				_sfx.play_season()
+				_push_log("Season turned to %s!" % DeityRegistry.season_name(new_season))
+				prev_season = new_season
+
+			StorageAdapter.save_state(state)
+			StorageAdapter.append_turn_log({
+				"year": state.year,
+				"week": state.week,
+				"nomes_active": MatchSimulator.get_owned_nomes(state, _active_seat).size(),
+				"famines_week": int(week_rep["total_famines"]),
+			})
+
+		var candidate: Dictionary = state.players[next_seat]
+		var alive: bool = not MatchSimulator.get_owned_nomes(state, next_seat).is_empty()
+		if not alive:
+			candidate["eliminated"] = true
+			next_seat += 1
+			continue
+
+		state.current_player_idx = next_seat
+		if bool(candidate.get("is_ai", true)):
+			var ai_res := MatchSimulator.run_ai_turn(state, next_seat, _seasons, _rng)
+			var captures := 0
+			for act in ai_res["actions"]:
+				if act.get("captured", false):
+					captures += 1
+			if captures > 0:
+				_push_log("%s captured %d Nome(s)." % [candidate["name"], captures])
+			if _check_match_end():
+				_refresh_selection_highlights()
+				_refresh_ui()
+				return
+			next_seat += 1
+		else:
+			_active_seat = next_seat
+			_selected_id = &""
+			var turn_rep := MatchSimulator.begin_player_turn(state, _active_seat, _seasons, _rng)
+			for clue in turn_rep["clues"]:
+				_push_log(clue)
+			_push_log("Wk %d (%s): %s receives +%d levies." % [
+				state.week,
+				DeityRegistry.season_name(DeityRegistry.season_for_week(state.week)),
+				candidate["name"],
+				int(turn_rep["replenished"])
+			])
+			if _is_multi_human():
+				_show_handoff_modal(candidate)
+			elif not _check_match_end():
+				_check_story_event()
 			_refresh_selection_highlights()
 			_refresh_ui()
 			return
 
-	var week_rep := MatchSimulator.advance_week(state, _seasons, _rng)
-	if int(week_rep["total_famines"]) > 0:
-		_push_log("Famine struck %d Nome(s) across the valley!" % int(week_rep["total_famines"]))
+func _show_handoff_modal(player: Dictionary) -> void:
+	var deity: DeityData = player["deity"]
+	_handoff_title.text = "Pass the Throne — Seat %s" % ThemePalette.faction_sigil(_active_seat)
+	_handoff_body.text = "%s\nPatron Deity: %s · Year %d, Week %d\nTap below when ready to take command." % [
+		player["name"], deity.display_name, state.year, state.week
+	]
+	_handoff_overlay.visible = true
 
-	state.current_player_idx = 0
-	var turn_rep := MatchSimulator.begin_player_turn(state, 0, _seasons, _rng)
-	for clue in turn_rep["clues"]:
-		_push_log(clue)
-	_push_log("Week %d (%s): +%d levies ready." % [
-		state.week,
-		DeityRegistry.season_name(DeityRegistry.season_for_week(state.week)),
-		int(turn_rep["replenished"])
-	])
-
-	StorageAdapter.save_state(state)
-	StorageAdapter.append_turn_log({
-		"year": state.year,
-		"week": state.week,
-		"nomes_p0": MatchSimulator.get_owned_nomes(state, 0).size(),
-		"famines_week": int(week_rep["total_famines"]),
-	})
-
-	if not _check_match_end():
-		_check_story_event()
+func _on_take_command() -> void:
+	_handoff_overlay.visible = false
+	_sfx.play_select()
 	_refresh_selection_highlights()
 	_refresh_ui()
 
 func _check_story_event() -> void:
-	if state == null or not state.is_story_mode or _winner_seat >= 0:
+	if state == null or not state.is_story_mode or _active_seat != 0 or _winner_seat >= 0:
 		return
 	var seen_raw: Array = state.players[0].get("story_events_seen", [])
 	var seen: Array[StringName] = []
@@ -393,6 +496,7 @@ func _resolve_story_choice(idx: int) -> void:
 	state.players[0]["story_events_seen"] = seen_raw
 	_pending_story_event = {}
 	_story_overlay.visible = false
+	_sfx.play_monument()
 	_push_log(summary)
 	_refresh_selection_highlights()
 	_refresh_ui()
@@ -400,32 +504,37 @@ func _resolve_story_choice(idx: int) -> void:
 func _check_match_end() -> bool:
 	_winner_seat = MatchSimulator.check_winner(state)
 	if _winner_seat >= 0:
-		var winner_name: String = state.players[_winner_seat]["name"]
-		var p0: Dictionary = state.players[0]
-		var owned_p0: int = MatchSimulator.get_owned_nomes(state, 0).size()
-		if _winner_seat == 0:
+		var winner: Dictionary = state.players[_winner_seat]
+		var winner_name: String = winner["name"]
+		var owned_w: int = MatchSimulator.get_owned_nomes(state, _winner_seat).size()
+		if not bool(winner.get("is_ai", true)):
 			_result_title.text = "Unification of the Two Lands!"
+			_sfx.play_victory()
 			_push_log("VICTORY! %s has unified Upper and Lower Egypt!" % winner_name)
 		else:
 			_result_title.text = "Dynasty Fallen"
+			_sfx.play_famine()
 			_push_log("DEFEAT! %s claimed hegemony over the Nile." % winner_name)
-		_result_summary.text = "Winner: %s\nYear %d, Week %d\nYour Nomes: %d/42 · Monuments: %d · Famines Survived: %d" % [
-			winner_name, state.year, state.week, owned_p0, int(p0.get("monuments", 0)), int(p0.get("famines", 0))
+		_result_summary.text = "Winner: %s\nYear %d, Week %d\nNomes Controlled: %d/42 · Monuments: %d · Famines: %d" % [
+			winner_name, state.year, state.week, owned_w, int(winner.get("monuments", 0)), int(winner.get("famines", 0))
 		]
 		_result_overlay.visible = true
 		return true
 	return false
+
+func _has_modal_open() -> bool:
+	return _handoff_overlay.visible or _story_overlay.visible or _result_overlay.visible
 
 func _refresh_selection_highlights() -> void:
 	var atk_targets: Array[StringName] = []
 	var fort_targets: Array[StringName] = []
 	if state != null and _selected_id != &"" and _winner_seat < 0 and state.nomes.has(_selected_id):
 		var src: NomeData = state.nomes[_selected_id]
-		if src.owner_id == 0:
+		if src.owner_id == _active_seat:
 			for adj_id in src.neighbors:
-				if MatchSimulator.can_attack(state, _selected_id, adj_id, 0)["ok"]:
+				if MatchSimulator.can_attack(state, _selected_id, adj_id, _active_seat)["ok"]:
 					atk_targets.append(adj_id)
-				if MatchSimulator.can_fortify(state, _selected_id, adj_id, 0)["ok"]:
+				if MatchSimulator.can_fortify(state, _selected_id, adj_id, _active_seat)["ok"]:
 					fort_targets.append(adj_id)
 	_board_view.set_selection(_selected_id, atk_targets, fort_targets, _fortify_mode)
 
@@ -433,21 +542,22 @@ func _refresh_ui() -> void:
 	if state == null:
 		return
 	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
-	var p0: Dictionary = state.players[0]
-	var deity: DeityData = p0["deity"]
-	var owned_count: int = MatchSimulator.get_owned_nomes(state, 0).size()
+	var cur_p: Dictionary = state.players[_active_seat]
+	var deity: DeityData = cur_p["deity"]
+	var owned_count: int = MatchSimulator.get_owned_nomes(state, _active_seat).size()
 
 	_header_label.text = "Yr %d · Wk %d · %s" % [state.year, state.week, DeityRegistry.season_name(season)]
 	_stats_label.text = "%s (%s) | Nomes: %d/24 | Gold: %d | Levies: %d | Monuments: %d" % [
-		p0["name"], deity.display_name, owned_count, int(p0.get("treasury", 0)),
-		int(p0.get("reinforcements", 0)), int(p0.get("monuments", 0))
+		cur_p["name"], deity.display_name, owned_count, int(cur_p.get("treasury", 0)),
+		int(cur_p.get("reinforcements", 0)), int(cur_p.get("monuments", 0))
 	]
 
 	var standing_parts: Array[String] = []
 	for seat in range(state.players.size()):
 		var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
 		var d_name: String = (state.players[seat]["deity"] as DeityData).display_name
-		standing_parts.append("%s %s:%d" % [ThemePalette.faction_sigil(seat), d_name.left(4), cnt])
+		var marker := "*" if seat == _active_seat else ""
+		standing_parts.append("%s%s %s:%d" % [marker, ThemePalette.faction_sigil(seat), d_name.left(4), cnt])
 	_standings_label.text = "  ·  ".join(standing_parts)
 
 	if _selected_id != &"" and state.nomes.has(_selected_id):
@@ -467,18 +577,17 @@ func _refresh_ui() -> void:
 			n.display_name, owner_txt, tag_str, n.troops, n.farmers, n.granary, n.base_fertility, int(round(n.unrest * 100.0))
 		]
 	else:
-		_nome_info_label.text = "Tap one of your Nomes (Sigil I) to deploy levies, fortify, build, or tap a ringed neighbor to attack."
+		_nome_info_label.text = "Tap one of your Nomes (Sigil %s) to deploy, fortify, build, or tap a ringed neighbor to attack." % ThemePalette.faction_sigil(_active_seat)
 
-	var pool: int = int(p0.get("reinforcements", 0))
-	var is_mine: bool = (_selected_id != &"" and state.nomes.has(_selected_id) and state.nomes[_selected_id].owner_id == 0)
+	var pool: int = int(cur_p.get("reinforcements", 0))
+	var is_mine: bool = (_selected_id != &"" and state.nomes.has(_selected_id) and state.nomes[_selected_id].owner_id == _active_seat)
 	var is_sacred: bool = (is_mine and state.nomes[_selected_id].is_religious_site)
 	var has_border: bool = (is_mine and state.nomes[_selected_id].border_nation_id != &"")
-	var modal_open: bool = _story_overlay.visible or _result_overlay.visible
-	var active: bool = (_winner_seat < 0 and not modal_open)
+	var active: bool = (_winner_seat < 0 and not _has_modal_open())
 
 	_deploy_one_btn.disabled = not (is_mine and pool > 0 and active)
 	_deploy_all_btn.disabled = not (is_mine and pool > 0 and active)
-	_fortify_btn.disabled = not (active and int(p0.get("fortifies_left", 0)) > 0)
+	_fortify_btn.disabled = not (active and int(cur_p.get("fortifies_left", 0)) > 0)
 	_granary_btn.disabled = not (is_mine and active)
 	_monument_btn.disabled = not (is_sacred and active)
 	_open_pact_btn.disabled = not (has_border and active)

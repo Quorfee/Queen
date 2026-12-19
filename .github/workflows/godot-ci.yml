@@ -2,33 +2,51 @@ name: Godot Headless CI
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   pull_request:
-    branches: [ main ]
+    branches:
+      - main
+
+env:
+  GODOT_VERSION: 4.8-stable
 
 jobs:
   headless-verify:
     runs-on: ubuntu-latest
-    env:
-      GODOT_VERSION: 4.8-stable
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Godot ${{ env.GODOT_VERSION }} (Linux x86_64)
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-x86_64-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot Linux x86_64
+        if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/.local/bin"
           curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
           unzip -o /tmp/godot.zip -d /tmp/godot-bin
           mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
           chmod +x "$HOME/.local/bin/godot"
+
+      - name: Expose Godot on PATH
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/godot" --version
 
       - name: Import Godot project
-        run: "$HOME/.local/bin/godot" --headless --path . --import
+        run: |
+          godot --headless --path . --import
 
-      - name: Run simulation determinism & topology tests
-        run: "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_sim_determinism.gd
+      - name: Run simulation determinism and topology tests
+        run: |
+          godot --headless --path . --script res://tests/test_sim_determinism.gd
 
-      - name: Run UI scene & portrait/landscape smoke tests
-        run: "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_ui_smoke.gd
+      - name: Run UI scene and portrait-landscape smoke tests
+        run: |
+          godot --headless --path . --script res://tests/test_ui_smoke.gd
