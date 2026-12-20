@@ -75,7 +75,9 @@ static func _build_seasons_text() -> String:
 		+ "• Gold (Au): +3 gold/turn per Nome (up to +6).   • Cedar (Cd): −15% Granary & Monument cost.\n"
 		+ "• Copper (Cu): +1 troop levy/turn.   • Luxuries (In/My/Nt/Iv/Ol/Tq): Calm empire unrest weekly.\n"
 		+ "• Open Trade Pact (10g): Safe +1 Levy, +1 Defense, & raid immunity with that neighbor.\n"
-		+ "• Stealth Pact (14g): +1 Levy, +1 Attack, & raid immunity, but rolls covert exposure risk each turn."
+		+ "• Stealth Pact (14g): +1 Levy, +1 Attack, & raid immunity, but rolls covert exposure risk each turn.\n"
+		+ "• Counter-Intel Scout (8g, in Intel): Unmasks rival Stealth Pacts (strongest under Ma'at & Thoth) for +4g prestige and heavy rival unrest.\n"
+		+ "• Breaking Pacts & Unrest: Breaking a pact sparks border unrest (condemned harshly if a rival serves Ma'at). Nomes at 85%+ unrest risk REVOLT (troop desertion & tax loss); calm unrest with Granaries, Monuments, Luxuries, Hathor, or Ma'at."
 	)
 
 static func _build_deities_text() -> String:

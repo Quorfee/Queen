@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_border_resources_and_raids()
 	_test_safe_area_helper()
 	_test_nile_visual_helpers()
+	_test_counter_intel_betrayal_and_revolts()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -388,3 +389,75 @@ func _test_nile_visual_helpers() -> void:
 	_assert_true(SeasonTimelineBar.describe_next_milestone(20).contains("Shemu in 15w"), "SeasonTimelineBar milestone for Peret Wk 20 counts down to Shemu")
 	_assert_true(SeasonTimelineBar.describe_next_milestone(36).contains("Raid check Wk 40"), "SeasonTimelineBar milestone for Shemu Wk 36 warns of Wk 40 Raid check")
 	_assert_true(SeasonTimelineBar.describe_next_milestone(42).contains("Famine check Wk 44"), "SeasonTimelineBar milestone for Shemu Wk 42 warns of Wk 44 Famine check")
+
+func _test_counter_intel_betrayal_and_revolts() -> void:
+	var seasons := DeityRegistry.load_seasons()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"maat"),
+		DeityRegistry.instantiate_deity(&"seth"),
+		DeityRegistry.instantiate_deity(&"hathor"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng)
+
+	# 1. Rival (Seth, Seat 2) forges a Stealth Pact; Ma'at (Seat 1) scouts and unmasks it
+	state.players[2]["treasury"] = 50
+	var sp := MatchSimulator.forge_border_pact(state, 2, &"levant", true, rng)
+	_assert_true(sp["ok"] and MatchSimulator.has_active_pact(state, 2, &"levant"), "Seth forged covert Stealth Pact with Levant")
+
+	state.nomes[&"avaris"].owner_id = 2
+	state.nomes[&"avaris"].unrest = 0.0
+	var unmasked := false
+	for attempt in range(15):
+		state.players[1]["treasury"] = 30
+		state.players[1]["scouts_left"] = 1
+		var trial_rng := RandomNumberGenerator.new()
+		trial_rng.seed = 6000 + attempt
+		var sc := MatchSimulator.scout_rival_pacts(state, 1, trial_rng)
+		if sc["ok"] and int(sc.get("exposed_count", 0)) > 0:
+			unmasked = true
+			break
+	_assert_true(unmasked and not MatchSimulator.has_active_pact(state, 2, &"levant"), "Ma'at royal scouts unmasked Seth's covert Levant pact")
+	_assert_true(state.nomes[&"avaris"].unrest >= 0.35, "Ma'at counter-intel exposure inflicts heavy Judgment unrest on rival frontier (%.2f)" % state.nomes[&"avaris"].unrest)
+
+	# 2. Seat 0 (Ra) forges then breaks an Open Pact while Ma'at is alive -> Ma'at condemns betrayal
+	state.players[0]["treasury"] = 40
+	state.nomes[&"taposiris"].owner_id = 0
+	state.nomes[&"taposiris"].unrest = 0.0
+	var op := MatchSimulator.forge_border_pact(state, 0, &"libya", false, rng)
+	_assert_true(op["ok"], "Seat 0 forged Open Trade Pact with Libya")
+	var maat_gold_before: int = int(state.players[1]["treasury"])
+	var brk := MatchSimulator.break_border_pact(state, 0, &"libya")
+	_assert_true(
+		brk["ok"] and bool(brk["maat_condemned"]) and not MatchSimulator.has_active_pact(state, 0, &"libya"),
+		"Breaking Open Pact while Ma'at is active triggers Ma'at betrayal condemnation"
+	)
+	_assert_true(
+		int(state.players[1]["treasury"]) == maat_gold_before + 5 and state.nomes[&"taposiris"].unrest >= 0.30,
+		"Ma'at receives +5g diplomatic favor and oathbreaker border suffers heavy unrest"
+	)
+
+	# 3. High-unrest rebellion triggers at >= 85% unrest and vents unrest after crackdown
+	var revolt_nome: NomeData = state.nomes[&"memphis"]
+	revolt_nome.owner_id = 0
+	revolt_nome.troops = 5
+	revolt_nome.unrest = 0.96
+	state.players[0]["treasury"] = 20
+	var revolted := false
+	for attempt in range(25):
+		state.week = 22
+		revolt_nome.unrest = 0.96
+		revolt_nome.troops = 5
+		state.players[0]["treasury"] = 20
+		var trial_rng := RandomNumberGenerator.new()
+		trial_rng.seed = 7000 + attempt
+		var rep := MatchSimulator.advance_week(state, seasons, trial_rng)
+		for rv in rep.get("revolts", []):
+			if rv["nome_id"] == &"memphis":
+				revolted = true
+				break
+		if revolted:
+			break
+	_assert_true(revolted and revolt_nome.unrest < 0.70, "High-unrest Nome (>=85%%) triggers revolt and vents unrest afterward (%.2f)" % revolt_nome.unrest)
