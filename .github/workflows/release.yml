@@ -150,25 +150,29 @@ jobs:
           cp build/android/queen-of-the-nile-debug.apk "dist/queen-of-the-nile-${TAG}-android-debug.apk"
 
       - name: Build signed Google Play AAB (when keystore secrets are configured)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_USER != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/queen-upload.keystore
-          trap 'rm -f /tmp/queen-upload.keystore' EXIT
-          ANDROID_KEYSTORE_PATH=/tmp/queen-upload.keystore \
-          GODOT_BIN="$HOME/.local/bin/godot" \
-          ./scripts/export_android.sh release
-          cp build/android/queen-of-the-nile-release.aab "dist/queen-of-the-nile-${TAG}-google-play.aab"
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" && -n "${ANDROID_KEYSTORE_USER:-}" && -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]]; then
+            TAG="${{ steps.meta.outputs.tag }}"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/queen-upload.keystore
+            trap 'rm -f /tmp/queen-upload.keystore' EXIT
+            ANDROID_KEYSTORE_PATH=/tmp/queen-upload.keystore \
+            GODOT_BIN="$HOME/.local/bin/godot" \
+            ./scripts/export_android.sh release
+            cp build/android/queen-of-the-nile-release.aab "dist/queen-of-the-nile-${TAG}-google-play.aab"
+          else
+            echo "Android release keystore secrets not configured; skipping signed AAB."
+          fi
 
-      - name: Publish Draft GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Queen of the Nile ${{ steps.meta.outputs.tag }}
-          draft: true
+          draft: false
+          prerelease: true
           generate_release_notes: true
           files: dist/*
