@@ -123,6 +123,14 @@ func _test_fortify_and_monuments() -> void:
 	var mon := MatchSimulator.build_monument(state, 0, &"memphis")
 	_assert_true(mon["ok"] and int(state.players[0]["monuments"]) == 1, "Monumental Work builds on sacred religious site")
 
+	var fronts := MatchSimulator.get_frontier_nomes(state, 0)
+	_assert_true(not fronts.is_empty(), "get_frontier_nomes returns actionable frontier Nomes")
+
+	state.nomes[&"tura"].owner_id = 1
+	state.nomes[&"tura"].troops = 2
+	var odds := MatchSimulator.estimate_attack_odds(state, &"memphis", &"tura", 0, 3)
+	_assert_true(odds["ok"] and String(odds["advantage_label"]) != "", "estimate_attack_odds returns valid combat preview")
+
 func _test_monumental_victory() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 414

@@ -28,6 +28,10 @@ var _last_story_mode: bool = true
 var _ai_replay_queue: Array[Dictionary] = []
 var _ai_replay_timer: float = 0.0
 var _tutorial_step: int = -1 # 0=Select Nome, 1=Deploy Levies, 2=Attack/End Turn, -1=Done
+var _turn_deploys: Array[Dictionary] = [] # Undo stack for current turn levy placements
+var _frontier_cursor: int = 0
+var _intel_tab: int = 0 # 0=Diplomacy, 1=Chronicle & Territory
+var _chronicle_history: Array[String] = []
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
@@ -45,6 +49,7 @@ var _tutorial_step: int = -1 # 0=Select Nome, 1=Deploy Levies, 2=Attack/End Turn
 @onready var _content_split: BoxContainer = $RootMargin/MainVBox/ContentSplit
 @onready var _standings_label: Label = $RootMargin/MainVBox/ContentSplit/BoardPane/StandingsLabel
 @onready var _board_view: BoardView = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardView
+@onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/NextFrontBtn
 @onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomInBtn
 @onready var _zoom_out_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomOutBtn
 @onready var _reset_cam_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ResetCamBtn
@@ -54,6 +59,7 @@ var _tutorial_step: int = -1 # 0=Select Nome, 1=Deploy Levies, 2=Attack/End Turn
 @onready var _chronicle_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ChronicleLabel
 @onready var _deploy_one_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/DeployOneBtn
 @onready var _deploy_all_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/DeployAllBtn
+@onready var _undo_levy_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/UndoLevyBtn
 @onready var _commit_mode_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/CommitModeBtn
 @onready var _fortify_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/FortifyBtn
 @onready var _granary_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CivicRow/GranaryBtn
@@ -80,7 +86,9 @@ var _tutorial_step: int = -1 # 0=Select Nome, 1=Deploy Levies, 2=Attack/End Turn
 @onready var _result_menu_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/ResultMenuBtn
 
 @onready var _intel_overlay: CenterContainer = $IntelOverlay
-@onready var _intel_body: Label = $IntelOverlay/IntelPanel/IntelVBox/IntelBody
+@onready var _tab_diplomacy_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow/TabDiplomacyBtn
+@onready var _tab_chronicle_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow/TabChronicleBtn
+@onready var _intel_body: Label = $IntelOverlay/IntelPanel/IntelVBox/IntelScroll/IntelBody
 @onready var _intel_close_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelCloseBtn
 
 @onready var _save_overlay: CenterContainer = $SaveOverlay
@@ -103,6 +111,7 @@ func _ready() -> void:
 
 	resized.connect(_update_responsive_layout)
 	_board_view.nome_selected.connect(_on_nome_selected)
+	_board_view.nome_hovered.connect(_on_nome_hovered)
 	_board_view.attack_requested.connect(_on_attack_requested)
 	_board_view.fortify_requested.connect(_on_fortify_requested)
 	_codex_btn.pressed.connect(func() -> void:
@@ -115,6 +124,8 @@ func _ready() -> void:
 		_tutorial_row.visible = false
 	)
 	_intel_btn.pressed.connect(_on_toggle_intel)
+	_tab_diplomacy_btn.pressed.connect(func() -> void: show_intel_tab(0))
+	_tab_chronicle_btn.pressed.connect(func() -> void: show_intel_tab(1))
 	_intel_close_btn.pressed.connect(func() -> void:
 		_intel_overlay.visible = false
 		_refresh_ui()
@@ -127,11 +138,13 @@ func _ready() -> void:
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
 	_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
+	_next_front_btn.pressed.connect(_on_next_front)
 	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.18))
 	_zoom_out_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(0.84))
 	_reset_cam_btn.pressed.connect(func() -> void: _board_view.reset_camera())
 	_deploy_one_btn.pressed.connect(func() -> void: _deploy_to_selected(1))
 	_deploy_all_btn.pressed.connect(func() -> void: _deploy_to_selected(-1))
+	_undo_levy_btn.pressed.connect(_on_undo_levy)
 	_commit_mode_btn.pressed.connect(_on_cycle_commit_mode)
 	_fortify_btn.pressed.connect(_on_toggle_fortify_mode)
 	_granary_btn.pressed.connect(_on_improve_granary)
@@ -240,6 +253,9 @@ func start_new_match_custom(
 	_codex_overlay.visible = false
 	_battle_report_label.visible = false
 	_ai_replay_queue.clear()
+	_turn_deploys.clear()
+	_frontier_cursor = 0
+	_chronicle_history.clear()
 	_log_lines.clear()
 	_tutorial_step = 0
 
@@ -268,6 +284,9 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_codex_overlay.visible = false
 	_battle_report_label.visible = false
 	_ai_replay_queue.clear()
+	_turn_deploys.clear()
+	_frontier_cursor = 0
+	_chronicle_history.clear()
 	_tutorial_step = -1
 	_result_overlay.visible = (_winner_seat >= 0)
 	_log_lines.clear()
@@ -323,6 +342,18 @@ func _on_save_to_slot(slot_idx: int) -> void:
 	_sfx.play_select()
 	_refresh_ui()
 
+func _on_next_front() -> void:
+	if state == null or _winner_seat >= 0 or _has_modal_open():
+		return
+	var fronts := MatchSimulator.get_frontier_nomes(state, _active_seat)
+	if fronts.is_empty():
+		return
+	_frontier_cursor = _frontier_cursor % fronts.size()
+	var pick_id: StringName = fronts[_frontier_cursor]
+	_frontier_cursor = (_frontier_cursor + 1) % fronts.size()
+	_on_nome_selected(pick_id)
+	_board_view.focus_nome(pick_id)
+
 func _on_cycle_commit_mode() -> void:
 	match _commit_mode:
 		CommitMode.MAX:
@@ -335,6 +366,7 @@ func _on_cycle_commit_mode() -> void:
 			_commit_mode = CommitMode.MAX
 			_commit_mode_btn.text = "Attack: Max"
 	_sfx.play_select()
+	_show_default_odds_preview()
 
 func _on_toggle_fortify_mode() -> void:
 	_fortify_mode = not _fortify_mode
@@ -350,7 +382,36 @@ func _on_nome_selected(nome_id: StringName) -> void:
 		if _tutorial_step == 0 and state != null and state.nomes.has(nome_id) and state.nomes[nome_id].owner_id == _active_seat:
 			_tutorial_step = 1
 	_refresh_selection_highlights()
+	_show_default_odds_preview()
 	_refresh_ui()
+
+func _on_nome_hovered(nome_id: StringName) -> void:
+	if state == null or _selected_id == &"" or _fortify_mode or _has_modal_open():
+		return
+	if nome_id != &"" and nome_id in _board_view.valid_targets:
+		_show_odds_for_target(nome_id)
+
+func _show_default_odds_preview() -> void:
+	if state == null or _selected_id == &"" or _fortify_mode:
+		return
+	if not _board_view.valid_targets.is_empty():
+		_show_odds_for_target(_board_view.valid_targets[0])
+
+func _show_odds_for_target(target_id: StringName) -> void:
+	if state == null or not state.nomes.has(_selected_id) or not state.nomes.has(target_id):
+		return
+	var src: NomeData = state.nomes[_selected_id]
+	var dst: NomeData = state.nomes[target_id]
+	var commit: int = _compute_commit_troops(src)
+	var odds := MatchSimulator.estimate_attack_odds(state, _selected_id, target_id, _active_seat, commit)
+	if not odds["ok"]:
+		return
+	var warn := " · ⚠ Fertile farmland" if bool(odds["fertile_risk"]) else ""
+	_battle_report_label.text = "Odds vs %s: %s (%dv%d troops · Mods %+d/%+d · Rerolls %d)%s" % [
+		dst.display_name, String(odds["advantage_label"]), int(odds["commit"]), int(odds["def_troops"]),
+		int(odds["atk_mod"]), int(odds["def_mod"]), int(odds["atk_rerolls"]), warn
+	]
+	_battle_report_label.visible = true
 
 func _compute_commit_troops(src: NomeData) -> int:
 	var avail: int = maxi(1, src.troops - 1)
@@ -373,6 +434,7 @@ func _on_attack_requested(from_id: StringName, to_id: StringName) -> void:
 	if not res["ok"]:
 		_push_log(res["reason"])
 	else:
+		_turn_deploys.clear()
 		if _tutorial_step == 2:
 			_tutorial_step = -1
 		_board_view.flash_action(from_id, to_id)
@@ -419,6 +481,7 @@ func _on_fortify_requested(from_id: StringName, to_id: StringName) -> void:
 	var move_amt: int = _compute_commit_troops(src)
 	var res := MatchSimulator.fortify_troops(state, from_id, to_id, _active_seat, move_amt)
 	if res["ok"]:
+		_turn_deploys.clear()
 		_board_view.flash_action(from_id, to_id)
 		_sfx.play_deploy()
 		_push_log("Fortified %s with +%d troops from %s." % [
@@ -438,13 +501,32 @@ func _deploy_to_selected(amount: int) -> void:
 	var pool: int = int(state.players[_active_seat].get("reinforcements", 0))
 	var to_place: int = pool if amount < 0 else mini(amount, pool)
 	if MatchSimulator.deploy_reinforcement_to_nome(state, _active_seat, _selected_id, to_place):
+		_turn_deploys.append({"nome_id": _selected_id, "amount": to_place})
 		if _tutorial_step == 1:
 			_tutorial_step = 2
 		_board_view.flash_nome(_selected_id)
 		_sfx.play_deploy()
 		_push_log("Deployed +%d levies to %s." % [to_place, state.nomes[_selected_id].display_name])
 		_refresh_selection_highlights()
+		_show_default_odds_preview()
 		_refresh_ui()
+
+func _on_undo_levy() -> void:
+	if state == null or _turn_deploys.is_empty() or _winner_seat >= 0 or _has_modal_open():
+		return
+	var last: Dictionary = _turn_deploys.pop_back()
+	var n_id: StringName = last["nome_id"]
+	var amt: int = int(last["amount"])
+	if state.nomes.has(n_id):
+		var nome: NomeData = state.nomes[n_id]
+		if nome.owner_id == _active_seat and nome.troops > amt:
+			nome.troops -= amt
+			state.players[_active_seat]["reinforcements"] = int(state.players[_active_seat].get("reinforcements", 0)) + amt
+			_sfx.play_select()
+			_push_log("Returned %d levy(s) from %s to pool." % [amt, nome.display_name])
+	_refresh_selection_highlights()
+	_show_default_odds_preview()
+	_refresh_ui()
 
 func _on_improve_granary() -> void:
 	if state == null or _selected_id == &"" or _winner_seat >= 0:
@@ -492,6 +574,8 @@ func _on_end_turn() -> void:
 		return
 
 	_tutorial_step = -1
+	_turn_deploys.clear()
+	_frontier_cursor = 0
 	_fortify_mode = false
 	_fortify_btn.text = "Fortify"
 	MatchSimulator.deploy_reinforcements_auto(state, _active_seat, _rng)
@@ -652,9 +736,44 @@ func _on_toggle_intel() -> void:
 		return
 	_intel_overlay.visible = not _intel_overlay.visible
 	if _intel_overlay.visible:
-		_intel_body.text = build_intel_summary()
+		show_intel_tab(_intel_tab)
 		_sfx.play_select()
 	_refresh_ui()
+
+func show_intel_tab(tab_idx: int) -> void:
+	_intel_tab = clampi(tab_idx, 0, 1)
+	_tab_diplomacy_btn.disabled = (_intel_tab == 0)
+	_tab_chronicle_btn.disabled = (_intel_tab == 1)
+	if _intel_tab == 0:
+		_intel_body.text = build_intel_summary()
+	else:
+		_intel_body.text = build_chronicle_summary()
+
+func build_chronicle_summary() -> String:
+	if state == null:
+		return "No active match."
+	var playable_total: int = maxi(1, BoardGenerator.get_playable_ids(state.nomes).size())
+	var lines: Array[String] = ["TERRITORY CONTROL (%d Playable Nomes)" % playable_total]
+
+	for seat in range(state.players.size()):
+		var p: Dictionary = state.players[seat]
+		var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
+		var pct: int = int(round(100.0 * float(cnt) / float(playable_total)))
+		var blocks: int = clampi(int(round(float(cnt) / float(playable_total) * 16.0)), 0, 16)
+		var bar := "█".repeat(blocks) + "░".repeat(16 - blocks)
+		var d_name: String = (p["deity"] as DeityData).display_name
+		lines.append("%s %-7s [%s] %2d/42 (%2d%%) · Mon %d" % [
+			ThemePalette.faction_sigil(seat), d_name.left(7), bar, cnt, pct, int(p.get("monuments", 0))
+		])
+
+	lines.append("\nROYAL CHRONICLE (Latest Events)")
+	if _chronicle_history.is_empty():
+		lines.append("• The scribes await your first decree.")
+	else:
+		var start_i := maxi(0, _chronicle_history.size() - 18)
+		for idx in range(_chronicle_history.size() - 1, start_i - 1, -1):
+			lines.append("• " + _chronicle_history[idx])
+	return "\n".join(lines)
 
 func build_intel_summary() -> String:
 	if state == null:
@@ -740,9 +859,9 @@ func _refresh_ui() -> void:
 		var sigil := ThemePalette.faction_sigil(_active_seat)
 		match _tutorial_step:
 			0:
-				_tutorial_label.text = "Guide (1/3): Tap one of your Nomes (Sigil %s) on the hex map." % sigil
+				_tutorial_label.text = "Guide (1/3): Tap one of your Nomes (Sigil %s) or tap Next Front." % sigil
 			1:
-				_tutorial_label.text = "Guide (2/3): Tap Deploy +1 or Deploy All to muster your opening levies."
+				_tutorial_label.text = "Guide (2/3): Tap +1 Levy or All Levies to muster your opening troops."
 			2:
 				_tutorial_label.text = "Guide (3/3): Tap a pulsing ringed neighbor to attack, or tap End Turn."
 	else:
@@ -773,7 +892,7 @@ func _refresh_ui() -> void:
 			n.display_name, owner_txt, tag_str, n.troops, n.farmers, n.granary, n.base_fertility, int(round(n.unrest * 100.0))
 		]
 	else:
-		_nome_info_label.text = "Tap one of your Nomes (Sigil %s) to deploy, fortify, build, or tap a ringed neighbor to attack." % ThemePalette.faction_sigil(_active_seat)
+		_nome_info_label.text = "Tap one of your Nomes (Sigil %s) or Next Front to deploy, fortify, build, or attack." % ThemePalette.faction_sigil(_active_seat)
 
 	var pool: int = int(cur_p.get("reinforcements", 0))
 	var is_mine: bool = (_selected_id != &"" and state.nomes.has(_selected_id) and state.nomes[_selected_id].owner_id == _active_seat)
@@ -783,6 +902,7 @@ func _refresh_ui() -> void:
 
 	_deploy_one_btn.disabled = not (is_mine and pool > 0 and active)
 	_deploy_all_btn.disabled = not (is_mine and pool > 0 and active)
+	_undo_levy_btn.disabled = not (not _turn_deploys.is_empty() and active)
 	_fortify_btn.disabled = not (active and int(cur_p.get("fortifies_left", 0)) > 0)
 	_granary_btn.disabled = not (is_mine and active)
 	_monument_btn.disabled = not (is_sacred and active)
@@ -797,3 +917,7 @@ func _push_log(msg: String) -> void:
 	_log_lines.append(msg)
 	while _log_lines.size() > 20:
 		_log_lines.pop_front()
+	var stamp := "Y%d W%d" % [state.year, state.week] if state != null else "Start"
+	_chronicle_history.append("[%s] %s" % [stamp, msg])
+	while _chronicle_history.size() > 60:
+		_chronicle_history.pop_front()

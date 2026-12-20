@@ -145,6 +145,11 @@ size_flags_horizontal = 3
 text = "▲ Pyramid · ◆ Sacred · □ Border · ● Low Grain"
 clip_text = true
 
+[node name="NextFrontBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
+custom_minimum_size = Vector2(92, 42)
+layout_mode = 2
+text = "Next Front"
+
 [node name="ZoomOutBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
 custom_minimum_size = Vector2(46, 42)
 layout_mode = 2
@@ -191,13 +196,19 @@ theme_override_constants/separation = 6
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Deploy +1"
+text = "+1 Levy"
 
 [node name="DeployAllBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Deploy All"
+text = "All Levies"
+
+[node name="UndoLevyBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Undo Levy"
 
 [node name="CommitModeBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow"]
 custom_minimum_size = Vector2(0, 48)
@@ -368,7 +379,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="IntelPanel" type="PanelContainer" parent="IntelOverlay"]
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(460, 460)
 layout_mode = 2
 
 [node name="IntelVBox" type="VBoxContainer" parent="IntelOverlay/IntelPanel"]
@@ -377,16 +388,38 @@ theme_override_constants/separation = 10
 
 [node name="IntelTitle" type="Label" parent="IntelOverlay/IntelPanel/IntelVBox"]
 layout_mode = 2
-text = "Diplomacy, Border Pacts & Stealth Clues"
+text = "Royal Intelligence & Chronicle"
 horizontal_alignment = 1
 
-[node name="IntelBody" type="Label" parent="IntelOverlay/IntelPanel/IntelVBox"]
+[node name="IntelTabsRow" type="HBoxContainer" parent="IntelOverlay/IntelPanel/IntelVBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TabDiplomacyBtn" type="Button" parent="IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Diplomacy & Pacts"
+
+[node name="TabChronicleBtn" type="Button" parent="IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Chronicle & Map Share"
+
+[node name="IntelScroll" type="ScrollContainer" parent="IntelOverlay/IntelPanel/IntelVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="IntelBody" type="Label" parent="IntelOverlay/IntelPanel/IntelVBox/IntelScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 text = "No active border pacts."
 autowrap_mode = 2
 
 [node name="IntelCloseBtn" type="Button" parent="IntelOverlay/IntelPanel/IntelVBox"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Close"
 

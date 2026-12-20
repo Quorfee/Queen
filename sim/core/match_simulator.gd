@@ -621,6 +621,77 @@ static func get_owned_nomes(state: TurnState, player_idx: int) -> Array[NomeData
 			result.append(nome)
 	return result
 
+static func get_frontier_nomes(state: TurnState, player_idx: int) -> Array[StringName]:
+	var actionable: Array[NomeData] = []
+	var fallback: Array[NomeData] = []
+	for nome in get_owned_nomes(state, player_idx):
+		var has_enemy_neighbor := false
+		for n_id in nome.neighbors:
+			var adj: NomeData = state.nomes[n_id]
+			if adj.owner_id != player_idx and not BoardGenerator.is_impassable(adj):
+				has_enemy_neighbor = true
+				break
+		if has_enemy_neighbor:
+			if nome.troops >= 2:
+				actionable.append(nome)
+			else:
+				fallback.append(nome)
+
+	var chosen: Array[NomeData] = actionable if not actionable.is_empty() else fallback
+	chosen.sort_custom(func(a: NomeData, b: NomeData) -> bool:
+		if a.axial_coord.y != b.axial_coord.y:
+			return a.axial_coord.y < b.axial_coord.y
+		return a.axial_coord.x < b.axial_coord.x
+	)
+	var ids: Array[StringName] = []
+	for n in chosen:
+		ids.append(n.id)
+	return ids
+
+static func estimate_attack_odds(
+	state: TurnState,
+	from_id: StringName,
+	to_id: StringName,
+	player_idx: int,
+	commit_troops: int
+) -> Dictionary:
+	var check := can_attack(state, from_id, to_id, player_idx)
+	if not check["ok"]:
+		return {"ok": false, "reason": check["reason"]}
+	var src: NomeData = state.nomes[from_id]
+	var dst: NomeData = state.nomes[to_id]
+	var commit: int = clampi(commit_troops, 1, src.troops - 1)
+	var atk_player: Dictionary = state.players[player_idx]
+	var atk_deity: DeityData = atk_player["deity"]
+	var def_owner: int = dst.owner_id
+	var def_deity: DeityData = state.players[def_owner]["deity"] if def_owner >= 0 else null
+	var atk_mod: int = atk_deity.attack_roll_mod + _get_pact_combat_mod(state, player_idx, true)
+	var def_mod: int = (def_deity.defend_roll_mod if def_deity != null else 0) + (_get_pact_combat_mod(state, def_owner, false) if def_owner >= 0 else 0)
+
+	var atk_power: float = float(commit) + float(atk_mod) * 0.45 + (0.6 if int(atk_player.get("rerolls_left", 0)) > 0 else 0.0)
+	var def_power: float = maxf(0.8, float(dst.troops) + float(def_mod) * 0.45 + 0.35)
+	var ratio: float = atk_power / def_power
+	var label := "Even"
+	if ratio >= 2.0:
+		label = "Overwhelming"
+	elif ratio >= 1.35:
+		label = "Favorable"
+	elif ratio < 0.72:
+		label = "Desperate"
+	elif ratio < 0.95:
+		label = "Risky"
+
+	return {
+		"ok": true,
+		"commit": commit,
+		"def_troops": dst.troops,
+		"atk_mod": atk_mod,
+		"def_mod": def_mod,
+		"atk_rerolls": int(atk_player.get("rerolls_left", 0)),
+		"advantage_label": label,
+		"fertile_risk": dst.base_fertility >= 12,
+	}
+
 static func _get_pact_replenish_bonus(state: TurnState, player_idx: int) -> int:
 	var bonus: int = 0
 	for pact in state.pacts:

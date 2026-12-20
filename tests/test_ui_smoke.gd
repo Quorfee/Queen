@@ -44,19 +44,28 @@ func _initialize() -> void:
 		_fail("Story overlay did not dismiss after choosing decree")
 		return
 
-	# Verify guided first-turn tutorial advances on selecting owned Nome -> deploying
+	# Verify guided first-turn tutorial advances via Next Front -> Deploy -> Undo Levy -> Deploy
 	if game._tutorial_step != 0 or not game._tutorial_row.visible:
 		_fail("Expected Guided Tutorial Step 0 after Coronation")
 		return
-	var owned_nomes := MatchSimulator.get_owned_nomes(game.state, 0)
-	game._on_nome_selected(owned_nomes[0].id)
-	if game._tutorial_step != 1:
-		_fail("Tutorial did not advance to Step 1 after selecting owned Nome")
+	game._on_next_front()
+	if game._selected_id == &"" or game._tutorial_step != 1:
+		_fail("Next Front did not select an owned frontier Nome and advance tutorial to Step 1")
 		return
+	if not game._battle_report_label.visible or not game._battle_report_label.text.begins_with("Odds vs "):
+		_fail("Selecting frontier Nome did not display Pre-Attack Odds preview")
+		return
+
+	var pool_before: int = int(game.state.players[0]["reinforcements"])
 	game._deploy_to_selected(1)
-	if game._tutorial_step != 2:
+	if game._tutorial_step != 2 or int(game.state.players[0]["reinforcements"]) != pool_before - 1:
 		_fail("Tutorial did not advance to Step 2 after deploying levies")
 		return
+	game._on_undo_levy()
+	if int(game.state.players[0]["reinforcements"]) != pool_before:
+		_fail("Undo Levy did not return deployed troop to reinforcement pool")
+		return
+	game._deploy_to_selected(1)
 
 	# Verify Portrait vs Landscape responsive switch
 	game.size = Vector2(1080, 1920)
@@ -71,13 +80,17 @@ func _initialize() -> void:
 		_fail("Landscape viewport should use horizontal BoxContainer layout")
 		return
 
-	# Verify Theme, Mute, Intel Drawer, Save Slot 1 modal, Commit, Fortify, and Turn advance
+	# Verify Theme, Mute, 2-tab Intel/Chronicle Drawer, Save Slot 1 modal, Commit, Fortify, and Turn advance
 	game.apply_theme(false)
 	game.apply_theme(true)
 	game._on_toggle_mute()
 	game._on_toggle_intel()
 	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
 		_fail("Diplomacy & Intel drawer failed to open or render summary")
+		return
+	game.show_intel_tab(1)
+	if not game._intel_body.text.contains("TERRITORY CONTROL") or not game._intel_body.text.contains("ROYAL CHRONICLE"):
+		_fail("Chronicle & Map Share tab failed to render territory bars and history")
 		return
 	game._on_toggle_intel()
 

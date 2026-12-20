@@ -7,6 +7,7 @@ extends Control
 ## and Windows desktop (click, wheel zoom, drag pan).
 
 signal nome_selected(nome_id: StringName)
+signal nome_hovered(nome_id: StringName)
 signal attack_requested(from_id: StringName, to_id: StringName)
 signal fortify_requested(from_id: StringName, to_id: StringName)
 
@@ -16,6 +17,7 @@ const TAP_SLOP_PX := 14.0
 var state: TurnState = null
 var dark_mode: bool = false
 var selected_nome_id: StringName = &""
+var _hovered_nome_id: StringName = &""
 var valid_targets: Array[StringName] = []
 var fortify_targets: Array[StringName] = []
 var fortify_mode: bool = false
@@ -88,6 +90,17 @@ func reset_camera() -> void:
 	_zoom = 1.0
 	_pan_offset = Vector2.ZERO
 	queue_redraw()
+
+func focus_nome(nome_id: StringName) -> void:
+	if state == null or not state.nomes.has(nome_id):
+		return
+	_compute_layout()
+	if _hex_centers.has(nome_id):
+		var cur_pos: Vector2 = _hex_centers[nome_id]
+		_pan_offset += (size * 0.5) - cur_pos
+		_clamp_pan()
+		flash_nome(nome_id)
+		queue_redraw()
 
 func adjust_zoom(delta_factor: float) -> void:
 	_zoom = clampf(_zoom * delta_factor, 0.70, 2.50)
@@ -171,16 +184,22 @@ func _gui_input(event: InputEvent) -> void:
 					_handle_tap(mb.position)
 			accept_event()
 
-	elif event is InputEventMouseMotion and _dragging:
+	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		var delta: Vector2 = mm.position - _drag_start
-		if delta.length() > TAP_SLOP_PX:
-			_drag_moved = true
-		if _drag_moved:
-			_pan_offset = _pan_start + delta
-			_clamp_pan()
-			queue_redraw()
-		accept_event()
+		if _dragging:
+			var delta: Vector2 = mm.position - _drag_start
+			if delta.length() > TAP_SLOP_PX:
+				_drag_moved = true
+			if _drag_moved:
+				_pan_offset = _pan_start + delta
+				_clamp_pan()
+				queue_redraw()
+			accept_event()
+		else:
+			var hov: StringName = _pick_hex_at(mm.position)
+			if hov != _hovered_nome_id:
+				_hovered_nome_id = hov
+				nome_hovered.emit(hov)
 
 func _handle_tap(pos: Vector2) -> void:
 	var hit_id: StringName = _pick_hex_at(pos)

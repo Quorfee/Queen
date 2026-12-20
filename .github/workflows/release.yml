@@ -1,0 +1,174 @@
+name: Release Build (Android & Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release version tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATE_DIR: 4.8.stable
+
+jobs:
+  verify-and-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-x86_64-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot Linux x86_64
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+
+      - name: Run full verification and 500-game balance gate
+        run: |
+          "$HOME/.local/bin/godot" --headless --path . --import
+          "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_sim_determinism.gd
+          "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_ui_smoke.gd
+          "$HOME/.local/bin/godot" --headless --path . --script res://tests/sim_bench.gd
+
+  package-and-release:
+    needs: verify-and-bench
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-x86_64-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot Linux x86_64
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+
+      - name: Cache Godot export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-templates-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q -o /tmp/templates.tpz -d /tmp/templates-unpack
+          mv /tmp/templates-unpack/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          rm -rf /tmp/templates.tpz /tmp/templates-unpack
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "tag=${{ github.event.inputs.tag_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Windows x64 zip and Android Debug APK
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p "$HOME/.local/share/godot/keystores" build/windows build/android dist
+          KEYSTORE="$HOME/.local/share/godot/keystores/debug.keystore"
+          if [[ ! -f "$KEYSTORE" ]]; then
+            keytool -genkeypair -v -keystore "$KEYSTORE" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          "$HOME/.local/bin/godot" --headless --path . --import
+
+          SETTINGS="$HOME/.config/godot/editor_settings-4.8.tres"
+          python3 - "$SETTINGS" "$ANDROID_HOME" "$JAVA_HOME" "$KEYSTORE" <<'PY'
+          import sys, re
+          path, sdk, java, ks = sys.argv[1:5]
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+          updates = {
+              'export/android/android_sdk_path': sdk,
+              'export/android/java_sdk_path': java,
+              'export/android/debug_keystore': ks,
+              'export/android/debug_keystore_pass': 'android',
+          }
+          for key, val in updates.items():
+              line = f'{key} = "{val}"'
+              pattern = rf'^{re.escape(key)}\s*=.*$'
+              if re.search(pattern, text, flags=re.M):
+                  text = re.sub(pattern, line, text, flags=re.M)
+              else:
+                  text += "\n" + line + "\n"
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(text)
+          PY
+
+          "$HOME/.local/bin/godot" --headless --path . --export-release "Windows Desktop" build/windows/QueenOfTheNile.exe
+          zip -j "dist/QueenOfTheNile-${TAG}-windows-x64.zip" \
+            build/windows/QueenOfTheNile.exe \
+            README.md \
+            assets/fonts/OFL-Cinzel.txt \
+            assets/fonts/OFL-Inter.txt
+
+          GODOT_BIN="$HOME/.local/bin/godot" ./scripts/export_android.sh debug
+          cp build/android/queen-of-the-nile-debug.apk "dist/queen-of-the-nile-${TAG}-android-debug.apk"
+
+      - name: Build signed Google Play AAB (when keystore secrets are configured)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_USER != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/queen-upload.keystore
+          trap 'rm -f /tmp/queen-upload.keystore' EXIT
+          ANDROID_KEYSTORE_PATH=/tmp/queen-upload.keystore \
+          GODOT_BIN="$HOME/.local/bin/godot" \
+          ./scripts/export_android.sh release
+          cp build/android/queen-of-the-nile-release.aab "dist/queen-of-the-nile-${TAG}-google-play.aab"
+
+      - name: Publish Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Queen of the Nile ${{ steps.meta.outputs.tag }}
+          draft: true
+          generate_release_notes: true
+          files: dist/*
