@@ -35,6 +35,7 @@ var _chronicle_history: Array[String] = []
 var _ai_speed: int = SettingsAdapter.AISpeed.NORMAL
 var _tutorial_seen: bool = false
 var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
+var _result_recorded: bool = false
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
@@ -89,6 +90,7 @@ var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 @onready var _result_overlay: CenterContainer = $ResultOverlay
 @onready var _result_title: Label = $ResultOverlay/ResultPanel/ResultVBox/ResultTitle
 @onready var _result_summary: Label = $ResultOverlay/ResultPanel/ResultVBox/ResultSummary
+@onready var _copy_seed_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/CopySeedBtn
 @onready var _play_again_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/PlayAgainBtn
 @onready var _result_menu_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/ResultMenuBtn
 
@@ -180,6 +182,7 @@ func _ready() -> void:
 	_take_command_btn.pressed.connect(_on_take_command)
 	_choice_btn_a.pressed.connect(func() -> void: _resolve_story_choice(0))
 	_choice_btn_b.pressed.connect(func() -> void: _resolve_story_choice(1))
+	_copy_seed_btn.pressed.connect(_on_copy_seed)
 	_play_again_btn.pressed.connect(func() -> void:
 		start_new_match_custom(_last_drafted_deities, _last_human_seats, _last_difficulty, _last_story_mode)
 	)
@@ -396,6 +399,8 @@ func start_new_match_custom(
 	_save_overlay.visible = false
 	_codex_overlay.visible = false
 	_confirm_menu_overlay.visible = false
+	_result_recorded = false
+	_copy_seed_btn.text = "Copy Map Seed"
 	_map_layer = BoardView.MapLayer.FACTIONS
 	_map_layer_btn.text = BoardView.map_layer_label(_map_layer)
 	_battle_report_label.visible = false
@@ -431,6 +436,8 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_save_overlay.visible = false
 	_codex_overlay.visible = false
 	_confirm_menu_overlay.visible = false
+	_result_recorded = (_winner_seat >= 0)
+	_copy_seed_btn.text = "Copy Map Seed"
 	_map_layer = BoardView.MapLayer.FACTIONS
 	_map_layer_btn.text = BoardView.map_layer_label(_map_layer)
 	_battle_report_label.visible = false
@@ -930,6 +937,15 @@ func _resolve_story_choice(idx: int) -> void:
 	_refresh_selection_highlights()
 	_refresh_ui()
 
+func _on_copy_seed() -> void:
+	if state == null:
+		return
+	var seed_str := str(state.rng_seed)
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(seed_str)
+	_copy_seed_btn.text = "Seed Copied: %s" % seed_str
+	_sfx.play_select()
+
 func _check_match_end() -> bool:
 	var v_info := MatchSimulator.get_victory_info(state)
 	_winner_seat = int(v_info["winner_seat"])
@@ -937,12 +953,10 @@ func _check_match_end() -> bool:
 	if _winner_seat >= 0:
 		var winner: Dictionary = state.players[_winner_seat]
 		var winner_name: String = winner["name"]
-		var owned_w: int = MatchSimulator.get_owned_nomes(state, _winner_seat).size()
-		var reason_label := "Military Unification"
-		if reason == "monuments":
-			reason_label = "Monumental Works"
-		elif reason == "elimination":
-			reason_label = "Last Pharaoh Standing"
+		var reason_label := RecordsAdapter.victory_reason_label(reason)
+		if not _result_recorded:
+			_result_recorded = true
+			RecordsAdapter.record_match_outcome(state, _winner_seat, reason)
 		if not bool(winner.get("is_ai", true)):
 			_result_title.text = "Victory — %s!" % reason_label
 			_sfx.play_victory()
@@ -951,10 +965,27 @@ func _check_match_end() -> bool:
 			_result_title.text = "Dynasty Fallen"
 			_sfx.play_famine()
 			_push_log("DEFEAT! %s claimed hegemony over the Nile." % winner_name)
-		_result_summary.text = "Winner: %s (%s)\nYear %d, Week %d\nNomes Controlled: %d/42 · Monuments: %d/5 · Famines: %d" % [
-			winner_name, reason_label, state.year, state.week, owned_w,
-			int(winner.get("monuments", 0)), int(winner.get("famines", 0))
+
+		var playable_total: int = maxi(1, BoardGenerator.get_playable_ids(state.nomes).size())
+		var lines: Array[String] = [
+			"Winner: %s (%s)" % [winner_name, reason_label],
+			"Year %d, Week %d · Map Seed: %d" % [state.year, state.week, state.rng_seed],
+			"",
+			"FINAL STANDINGS",
 		]
+		for seat in range(state.players.size()):
+			var p: Dictionary = state.players[seat]
+			var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
+			var blocks: int = clampi(int(round(float(cnt) / float(playable_total) * 12.0)), 0, 12)
+			var bar := "█".repeat(blocks) + "░".repeat(12 - blocks)
+			var d_name: String = (p["deity"] as DeityData).display_name
+			var crown := "★ " if seat == _winner_seat else "  "
+			lines.append("%s%s %-7s [%s] %2d Nomes · %d Mon · %d Fam" % [
+				crown, ThemePalette.faction_sigil(seat), d_name.left(7), bar,
+				cnt, int(p.get("monuments", 0)), int(p.get("famines", 0))
+			])
+		_result_summary.text = "\n".join(lines)
+		_copy_seed_btn.text = "Copy Map Seed (%d)" % state.rng_seed
 		_result_overlay.visible = true
 		return true
 	return false

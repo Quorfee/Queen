@@ -6,8 +6,9 @@ func _fail(msg: String) -> void:
 	quit(1)
 
 func _initialize() -> void:
-	# Ensure clean preference state for deterministic test run
+	# Ensure clean preference & records state for deterministic test run
 	SettingsAdapter.delete_settings()
+	RecordsAdapter.delete_records()
 
 	# 0a. Verify IntroScreen instantiates cleanly and runs procedural fallback
 	var intro_packed := load("res://scenes/intro_screen.tscn") as PackedScene
@@ -32,7 +33,7 @@ func _initialize() -> void:
 	root.add_child(main_node)
 	await process_frame
 
-	# 0b. Verify Royal Codex opens and cycles all 3 tabs (Rules, Seasons, 12 Deities)
+	# 0b. Verify Royal Codex and Hall of Pharaohs modals open & dismiss cleanly
 	main_node._codex_overlay.open(0)
 	main_node._codex_overlay.show_tab(1)
 	main_node._codex_overlay.show_tab(2)
@@ -40,6 +41,15 @@ func _initialize() -> void:
 		_fail("Codex 12 Deities tab missing expected deity entries")
 		return
 	main_node._codex_overlay.visible = false
+
+	main_node._on_open_hall()
+	if not main_node._hall_overlay.visible or not main_node._hall_body.text.contains("DYNASTIC CAREER RECORD"):
+		_fail("Hall of Pharaohs overlay failed to open with career summary")
+		return
+	main_node.handle_back_request()
+	if main_node._hall_overlay.visible:
+		_fail("Back gesture did not close Hall of Pharaohs overlay")
+		return
 
 	# 1. Verify Custom Seed + Story Mode launch, Coronation decree, Guided Tutorial, Keyboard Shortcuts, and Save Slot
 	main_node._seed_input.text = "hatshepsut"
@@ -234,8 +244,28 @@ func _initialize() -> void:
 		_fail("Pass-the-Throne overlay did not dismiss on Take Command")
 		return
 
+	# 3. Verify Victory breakdown, Copy Map Seed, and Hall of Pharaohs auto-recording
+	for sacred_id in [&"memphis", &"giza", &"heliopolis", &"thebes"]:
+		hs_game.state.nomes[sacred_id].owner_id = 0
+	hs_game.state.players[0]["monuments"] = MatchSimulator.MONUMENT_VICTORY_COUNT
+	if not hs_game._check_match_end() or not hs_game._result_overlay.visible:
+		_fail("Monumental Works victory did not display ResultOverlay")
+		return
+	if not hs_game._result_summary.text.contains("FINAL STANDINGS") or not hs_game._result_summary.text.contains("Map Seed:"):
+		_fail("ResultOverlay missing 4-faction FINAL STANDINGS or Map Seed")
+		return
+	hs_game._on_copy_seed()
+	if not hs_game._copy_seed_btn.text.begins_with("Seed Copied: "):
+		_fail("Copy Map Seed button did not confirm copied seed")
+		return
+	var saved_rec := RecordsAdapter.load_records()
+	if int(saved_rec["matches_played"]) < 1 or int(saved_rec["human_wins"]) < 1:
+		_fail("Victory did not auto-record into Hall of Pharaohs RecordsAdapter")
+		return
+
 	StorageAdapter.delete_slot(0)
 	StorageAdapter.delete_slot(1)
 	SettingsAdapter.delete_settings()
-	print("PASS: IntroScreen, Map Layers, Android Back modals, Settings, Codex, Save Slots, and 2P Hotseat verified!")
+	RecordsAdapter.delete_records()
+	print("PASS: IntroScreen, Hall of Pharaohs, Victory Breakdown, Map Layers, Android Back modals, Codex, Save Slots, and 2P Hotseat verified!")
 	quit(0)

@@ -144,9 +144,14 @@ size_flags_horizontal = 3
 placeholder_text = "Map Seed (blank = random)"
 
 [node name="CodexBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
-custom_minimum_size = Vector2(130, 42)
+custom_minimum_size = Vector2(92, 42)
 layout_mode = 2
-text = "Codex / Rules"
+text = "Codex"
+
+[node name="HallBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
+custom_minimum_size = Vector2(82, 42)
+layout_mode = 2
+text = "Hall"
 
 [node name="ButtonsRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
 layout_mode = 2
@@ -251,3 +256,41 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cancel"
+
+[node name="HallOverlay" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HallPanel" type="PanelContainer" parent="HallOverlay"]
+custom_minimum_size = Vector2(520, 480)
+layout_mode = 2
+
+[node name="HallVBox" type="VBoxContainer" parent="HallOverlay/HallPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HallTitle" type="Label" parent="HallOverlay/HallPanel/HallVBox"]
+layout_mode = 2
+text = "Hall of Pharaohs"
+horizontal_alignment = 1
+
+[node name="HallScroll" type="ScrollContainer" parent="HallOverlay/HallPanel/HallVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="HallBody" type="Label" parent="HallOverlay/HallPanel/HallVBox/HallScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = ""
+autowrap_mode = 2
+
+[node name="HallCloseBtn" type="Button" parent="HallOverlay/HallPanel/HallVBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Close"
