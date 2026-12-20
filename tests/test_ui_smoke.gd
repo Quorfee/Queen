@@ -108,13 +108,42 @@ func _initialize() -> void:
 	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
 		_fail("Keyboard I did not open Diplomacy & Intel drawer")
 		return
+	if not game._intel_body.text.contains("Active Resource Perks:"):
+		_fail("Diplomacy & Intel drawer missing Active Resource Perks readout")
+		return
 	game.show_intel_tab(1)
 	if not game._intel_body.text.contains("TERRITORY CONTROL") or not game._intel_body.text.contains("ROYAL CHRONICLE"):
 		_fail("Chronicle & Map Share tab failed to render territory bars and history")
 		return
-	game.handle_shortcut_key(KEY_ESCAPE)
-	if game._intel_overlay.visible:
-		_fail("Keyboard Escape did not close Intel drawer")
+	# Android Back closes open overlay first, then opens Return-to-Menu confirmation
+	main_node.handle_back_request()
+	if game._intel_overlay.visible or game._confirm_menu_overlay.visible:
+		_fail("Back gesture should close Intel overlay before opening Return-to-Menu modal")
+		return
+	main_node.handle_back_request()
+	if not game._confirm_menu_overlay.visible:
+		_fail("Back gesture with no modals open should show Return-to-Menu confirmation")
+		return
+	main_node.handle_back_request()
+	if game._confirm_menu_overlay.visible:
+		_fail("Second Back gesture should dismiss Return-to-Menu confirmation")
+		return
+
+	# Verify Map Layer cycling via Keyboard M (Factions -> Granary -> Sacred -> Factions)
+	if game._board_view.map_layer != BoardView.MapLayer.FACTIONS:
+		_fail("Map layer should start on FACTIONS")
+		return
+	game.handle_shortcut_key(KEY_M)
+	if game._board_view.map_layer != BoardView.MapLayer.GRANARY or game._map_layer_btn.text != "Map: Granary":
+		_fail("Keyboard M did not cycle Map Layer to GRANARY")
+		return
+	game.handle_shortcut_key(KEY_M)
+	if game._board_view.map_layer != BoardView.MapLayer.SACRED_RESOURCES or game._map_layer_btn.text != "Map: Sacred":
+		_fail("Keyboard M did not cycle Map Layer to SACRED_RESOURCES")
+		return
+	game.handle_shortcut_key(KEY_M)
+	if game._board_view.map_layer != BoardView.MapLayer.FACTIONS or game._map_layer_btn.text != "Map: Factions":
+		_fail("Keyboard M did not wrap Map Layer back to FACTIONS")
 		return
 
 	game._on_save_pressed()
@@ -137,9 +166,18 @@ func _initialize() -> void:
 		_fail("End Turn did not advance week or complete first-turn tutorial")
 		return
 
-	# 2. Verify 2-Player Hotseat sequential deity draft & Pass-the-Throne handoff
+	# 2. Verify Main Menu Android Back exit confirmation & 2-Player Hotseat sequential deity draft
 	main_node._on_return_to_menu()
 	await process_frame
+	main_node.handle_back_request()
+	if not main_node._confirm_exit_overlay.visible:
+		_fail("Main Menu Back gesture should open Exit Confirmation modal")
+		return
+	main_node.handle_back_request()
+	if main_node._confirm_exit_overlay.visible:
+		_fail("Second Main Menu Back gesture should dismiss Exit Confirmation modal")
+		return
+
 	main_node._on_mode_changed(1)
 	main_node._on_lock_draft_pressed()
 	main_node._on_lock_draft_pressed()
@@ -168,5 +206,5 @@ func _initialize() -> void:
 	StorageAdapter.delete_slot(0)
 	StorageAdapter.delete_slot(1)
 	SettingsAdapter.delete_settings()
-	print("PASS: IntroScreen, Settings persistence, Keyboard Shortcuts, AI Speed, Codex, Save Slots, and 2P Hotseat verified!")
+	print("PASS: IntroScreen, Map Layers, Android Back modals, Settings, Codex, Save Slots, and 2P Hotseat verified!")
 	quit(0)

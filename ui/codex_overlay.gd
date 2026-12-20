@@ -57,7 +57,7 @@ static func _build_rules_text() -> String:
 		+ "4. Build & Diplomacy: Expand Granaries to guard against famine, raise Monuments on Sacred Sites to calm unrest and earn levies, or forge Open/Stealth Pacts on Border Nomes (□).\n"
 		+ "5. End Turn: Remaining seats act and the Nile calendar advances 1 week.\n\n"
 		+ "DESKTOP KEYBOARD SHORTCUTS\n"
-		+ "• N: Next Front   ·   F: Toggle Fortify   ·   U: Undo Levy\n"
+		+ "• N: Next Front   ·   M: Map Layer   ·   F: Fortify   ·   U: Undo Levy\n"
 		+ "• I: Intel / Chronicle   ·   C: Royal Codex   ·   Enter: End Turn\n"
 		+ "• + / −: Zoom Map   ·   0: Fit Map   ·   Esc: Close Modal"
 	)
@@ -70,10 +70,12 @@ static func _build_seasons_text() -> String:
 		+ "• PERET — Growth (Weeks 18–34)\n"
 		+ "  Floodwaters recede and Nile crossings reopen. Farmhands recover swiftly in Nomes with healthy granaries (30+).\n\n"
 		+ "• SHEMU — Harvest & Campaigning (Weeks 35–52)\n"
-		+ "  Peak campaign levies (×1.25), but battles in fertile Nomes kill farmers and drain silos. At Weeks 44 & 52, Nomes with low farmers (<42) or empty granaries (≤20) risk FAMINE.\n\n"
-		+ "OPEN vs. STEALTH BORDER PACTS\n"
-		+ "• Open Trade Pact (10g): Safe +1 Levy & +1 Defense with zero exposure risk.\n"
-		+ "• Stealth Pact (14g): Grants +1 Levy & +1 Attack, but rolls covert exposure each turn (surfacing rumors in Intel; scandal adds unrest if exposed)."
+		+ "  Peak campaign levies (×1.25), but battles in fertile Nomes kill farmers and drain silos. At Weeks 44 & 52, stressed Nomes risk FAMINE; at Weeks 40 & 48, unpact'd border Nomes risk FRONTIER RAIDS.\n\n"
+		+ "BORDER RESOURCES & DIPLOMACY\n"
+		+ "• Gold (Au): +3 gold/turn per Nome (up to +6).   • Cedar (Cd): −15% Granary & Monument cost.\n"
+		+ "• Copper (Cu): +1 troop levy/turn.   • Luxuries (In/My/Nt/Iv/Ol/Tq): Calm empire unrest weekly.\n"
+		+ "• Open Trade Pact (10g): Safe +1 Levy, +1 Defense, & raid immunity with that neighbor.\n"
+		+ "• Stealth Pact (14g): +1 Levy, +1 Attack, & raid immunity, but rolls covert exposure risk each turn."
 	)
 
 static func _build_deities_text() -> String:

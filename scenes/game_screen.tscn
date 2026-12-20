@@ -145,6 +145,11 @@ size_flags_horizontal = 3
 text = "▲ Pyramid · ◆ Sacred · □ Border · ● Low Grain"
 clip_text = true
 
+[node name="MapLayerBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
+custom_minimum_size = Vector2(108, 42)
+layout_mode = 2
+text = "Map: Factions"
+
 [node name="AISpeedBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
 custom_minimum_size = Vector2(74, 42)
 layout_mode = 2
@@ -477,3 +482,47 @@ text = "Cancel"
 
 [node name="CodexOverlay" parent="." instance=ExtResource("4_codex")]
 layout_mode = 1
+
+[node name="ConfirmMenuOverlay" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ConfirmMenuPanel" type="PanelContainer" parent="ConfirmMenuOverlay"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+
+[node name="ConfirmMenuVBox" type="VBoxContainer" parent="ConfirmMenuOverlay/ConfirmMenuPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ConfirmMenuTitle" type="Label" parent="ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox"]
+layout_mode = 2
+text = "Return to Main Menu?"
+horizontal_alignment = 1
+
+[node name="ConfirmMenuBody" type="Label" parent="ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox"]
+layout_mode = 2
+text = "Your current campaign will be saved to the Autosave slot before leaving."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ConfirmMenuButtons" type="HBoxContainer" parent="ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SaveAndMenuBtn" type="Button" parent="ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox/ConfirmMenuButtons"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Save & Menu"
+
+[node name="StayBtn" type="Button" parent="ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox/ConfirmMenuButtons"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Stay in Battle"

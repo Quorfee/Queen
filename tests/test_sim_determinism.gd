@@ -22,6 +22,8 @@ func _initialize() -> void:
 	_test_storage_roundtrip()
 	_test_settings_adapter()
 	_test_bundled_fonts()
+	_test_border_resources_and_raids()
+	_test_safe_area_helper()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -246,3 +248,127 @@ func _test_bundled_fonts() -> void:
 	var d_font := ThemePalette.display_font()
 	var b_font := ThemePalette.body_font()
 	_assert_true(d_font is FontVariation and b_font is FontVariation, "Bundled Cinzel and Inter FontVariations load cleanly")
+
+func _test_border_resources_and_raids() -> void:
+	var seasons := DeityRegistry.load_seasons()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"osiris"),
+		DeityRegistry.instantiate_deity(&"isis"),
+		DeityRegistry.instantiate_deity(&"anubis"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng)
+
+	# Clear all Nomes for Seat 0, then grant known resource Nomes
+	for n_id in state.nomes:
+		var n: NomeData = state.nomes[n_id]
+		if n.owner_id == 0:
+			n.owner_id = 1
+
+	var gold_nomes: Array[NomeData] = []
+	var cedar_nome: NomeData = null
+	var copper_nome: NomeData = null
+	var luxury_nome: NomeData = null
+	var raid_nome: NomeData = null
+	for n_id in state.nomes:
+		var n: NomeData = state.nomes[n_id]
+		if BoardGenerator.is_impassable(n):
+			continue
+		if n.supplied_resource == &"gold":
+			gold_nomes.append(n)
+		elif n.supplied_resource == &"cedar" and cedar_nome == null:
+			cedar_nome = n
+		elif n.supplied_resource == &"copper" and copper_nome == null:
+			copper_nome = n
+		elif n.supplied_resource in [&"incense", &"myrrh", &"natron", &"ivory", &"olive", &"turquoise"] and luxury_nome == null:
+			luxury_nome = n
+		if n.border_nation_id != &"" and n.raid_exposure > 0.0 and raid_nome == null:
+			raid_nome = n
+
+	_assert_true(
+		not gold_nomes.is_empty() and cedar_nome != null and copper_nome != null and luxury_nome != null and raid_nome != null,
+		"Board includes Gold, Cedar, Copper, Luxury, and Raid-exposed border Nomes"
+	)
+
+	if gold_nomes.is_empty() or cedar_nome == null or copper_nome == null or luxury_nome == null or raid_nome == null:
+		return
+
+	# Check baseline granary cost without Cedar
+	var base_nome: NomeData = state.nomes[&"memphis"]
+	base_nome.owner_id = 0
+	state.players[0]["treasury"] = 100
+	var base_imp := MatchSimulator.improve_granary(state, 0, &"memphis")
+	var base_cost: int = int(base_imp["cost"])
+
+	# Grant all 4 resource categories
+	for gn in gold_nomes:
+		gn.owner_id = 0
+	cedar_nome.owner_id = 0
+	copper_nome.owner_id = 0
+	luxury_nome.owner_id = 0
+
+	var perks := MatchSimulator.get_player_resource_perks(state, 0)
+	_assert_true(int(perks["gold_bonus"]) >= 3 and int(perks["gold_bonus"]) <= 6, "Gold resource perk grants +3g/Nome capped at +6g (%d)" % int(perks["gold_bonus"]))
+	_assert_true(is_equal_approx(float(perks["cedar_cost_mult"]), 0.85), "Cedar resource perk grants 0.85x build cost multiplier")
+	_assert_true(int(perks["copper_levy_bonus"]) == 1, "Copper resource perk grants +1 levy bonus")
+	_assert_true(float(perks["luxury_unrest_relief"]) > 0.0, "Luxury resource perk grants weekly unrest relief")
+
+	var cedar_imp := MatchSimulator.improve_granary(state, 0, &"memphis")
+	_assert_true(int(cedar_imp["cost"]) < base_cost, "Cedar discount lowers improve_granary cost (%d < %d)" % [int(cedar_imp["cost"]), base_cost])
+
+	# Test Shemu Week 40 frontier raid firing without pact, then deterred by active pact
+	raid_nome.owner_id = 0
+	raid_nome.raid_exposure = 1.0
+	raid_nome.troops = 5
+	raid_nome.granary = 70
+	var raid_fired := false
+	for attempt in range(25):
+		state.week = 39
+		raid_nome.troops = 5
+		raid_nome.granary = 70
+		var trial_rng := RandomNumberGenerator.new()
+		trial_rng.seed = 3000 + attempt
+		var rep := MatchSimulator.advance_week(state, seasons, trial_rng)
+		for r in rep.get("raids", []):
+			if r["nome_id"] == raid_nome.id:
+				raid_fired = true
+				break
+		if raid_fired:
+			break
+	_assert_true(raid_fired, "Unprotected border Nome triggers Shemu Week 40 frontier raid")
+
+	# Forge an active Open Pact with raid_nome's border nation and confirm 100% raid immunity
+	state.players[0]["treasury"] = 100
+	var pact_res := MatchSimulator.forge_border_pact(state, 0, raid_nome.border_nation_id, false, rng)
+	_assert_true(pact_res["ok"] and MatchSimulator.has_active_pact(state, 0, raid_nome.border_nation_id), "Active border pact registered for %s" % String(raid_nome.border_nation_id))
+
+	var raided_with_pact := false
+	for attempt in range(25):
+		state.week = 39
+		var trial_rng := RandomNumberGenerator.new()
+		trial_rng.seed = 3000 + attempt
+		var rep := MatchSimulator.advance_week(state, seasons, trial_rng)
+		for r in rep.get("raids", []):
+			if r["nome_id"] == raid_nome.id:
+				raided_with_pact = true
+				break
+	_assert_true(not raided_with_pact, "Active border pact completely deters Shemu frontier raids on %s" % raid_nome.display_name)
+
+func _test_safe_area_helper() -> void:
+	var notched := SafeAreaHelper.compute_margins(Rect2i(0, 96, 1080, 1760), Vector2i(1080, 1920), 10)
+	_assert_true(
+		int(notched["top"]) == 106 and int(notched["bottom"]) == 74 and int(notched["left"]) == 10 and int(notched["right"]) == 10,
+		"SafeAreaHelper computes notch top/bottom insets accurately (top=%d, bottom=%d)" % [int(notched["top"]), int(notched["bottom"])]
+	)
+	var scaled := SafeAreaHelper.compute_margins(Rect2i(0, 96, 1080, 1760), Vector2i(1080, 1920), 10, Vector2(540, 960))
+	_assert_true(
+		int(scaled["top"]) == 58 and int(scaled["bottom"]) == 42,
+		"SafeAreaHelper scales display cutouts proportionally to viewport size (top=%d, bottom=%d)" % [int(scaled["top"]), int(scaled["bottom"])]
+	)
+	var empty := SafeAreaHelper.compute_margins(Rect2i(), Vector2i(), 12)
+	_assert_true(
+		int(empty["top"]) == 12 and int(empty["bottom"]) == 12 and int(empty["left"]) == 12 and int(empty["right"]) == 12,
+		"SafeAreaHelper falls back to base margin when safe area is unavailable"
+	)
