@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_nile_visual_helpers()
 	_test_counter_intel_betrayal_and_revolts()
 	_test_records_adapter()
+	_test_sound_fx_and_haptics()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -232,6 +233,7 @@ func _test_settings_adapter() -> void:
 	var err := SettingsAdapter.save_settings({
 		"dark_mode": false,
 		"muted": true,
+		"haptics": false,
 		"ai_speed": SettingsAdapter.AISpeed.FAST,
 		"tutorial_seen": true,
 	}, cfg_path)
@@ -240,6 +242,7 @@ func _test_settings_adapter() -> void:
 	_assert_true(
 		not bool(loaded["dark_mode"])
 		and bool(loaded["muted"])
+		and not bool(loaded["haptics"])
 		and int(loaded["ai_speed"]) == SettingsAdapter.AISpeed.FAST
 		and bool(loaded["tutorial_seen"]),
 		"SettingsAdapter reloaded all preference flags accurately"
@@ -502,3 +505,21 @@ func _test_records_adapter() -> void:
 		"RecordsAdapter.format_hall_summary renders pantheon honors and recent reign seed"
 	)
 	RecordsAdapter.delete_records(rec_path)
+
+func _test_sound_fx_and_haptics() -> void:
+	var all_ok := true
+	for ev in [&"deploy", &"clash", &"capture", &"monument", &"decree", &"raid", &"revolt", &"famine", &"victory"]:
+		var prof := SoundFX.haptic_profile(ev)
+		if int(prof["duration_ms"]) <= 0 or float(prof["amplitude"]) <= 0.0:
+			all_ok = false
+	_assert_true(all_ok, "SoundFX.haptic_profile provides calibrated tactile durations for all 9 game events")
+	_assert_true(
+		int(SoundFX.haptic_profile(&"victory")["duration_ms"]) > int(SoundFX.haptic_profile(&"deploy")["duration_ms"]),
+		"Victory haptic duration exceeds light deploy tap"
+	)
+	var harp := SoundFX._synth_harp([293.66, 392.0, 440.0, 587.33], 0.08, 0.32)
+	var raid := SoundFX._synth_raid_alarm()
+	_assert_true(
+		harp != null and harp.data.size() > 4000 and raid != null and raid.data.size() > 4000,
+		"Procedural Egyptian harp and raid alarm WAV synthesizers generate valid 16-bit audio buffers"
+	)
