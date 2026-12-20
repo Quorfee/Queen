@@ -125,6 +125,23 @@ func _initialize() -> void:
 	if not game._intel_body.text.contains("Active Resource Perks:"):
 		_fail("Diplomacy & Intel drawer missing Active Resource Perks readout")
 		return
+	game.state.players[0]["treasury"] = 40
+	var pact_forged := MatchSimulator.forge_border_pact(game.state, 0, &"libya", false, game._rng)
+	if not pact_forged["ok"]:
+		_fail("Failed to forge test border pact for UI smoke check")
+		return
+	game.show_intel_tab(0)
+	if game._scout_rivals_btn.disabled or game._break_pact_btn.disabled:
+		_fail("Expected Scout Rivals and Break Pact buttons to be enabled in Diplomacy tab")
+		return
+	game._on_scout_rivals()
+	if not game._scout_rivals_btn.disabled:
+		_fail("Scout Rivals button should disable after scouting once per turn")
+		return
+	game._on_break_pact()
+	if MatchSimulator.has_active_pact(game.state, 0, &"libya"):
+		_fail("Break Pact button did not terminate active Libya pact")
+		return
 	game.show_intel_tab(1)
 	if not game._intel_body.text.contains("TERRITORY CONTROL") or not game._intel_body.text.contains("ROYAL CHRONICLE"):
 		_fail("Chronicle & Map Share tab failed to render territory bars and history")

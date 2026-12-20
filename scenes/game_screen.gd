@@ -96,6 +96,9 @@ var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 @onready var _tab_diplomacy_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow/TabDiplomacyBtn
 @onready var _tab_chronicle_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow/TabChronicleBtn
 @onready var _intel_body: Label = $IntelOverlay/IntelPanel/IntelVBox/IntelScroll/IntelBody
+@onready var _intel_actions_row: HBoxContainer = $IntelOverlay/IntelPanel/IntelVBox/IntelActionsRow
+@onready var _scout_rivals_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelActionsRow/ScoutRivalsBtn
+@onready var _break_pact_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelActionsRow/BreakPactBtn
 @onready var _intel_close_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelCloseBtn
 
 @onready var _save_overlay: CenterContainer = $SaveOverlay
@@ -139,6 +142,8 @@ func _ready() -> void:
 	_intel_btn.pressed.connect(_on_toggle_intel)
 	_tab_diplomacy_btn.pressed.connect(func() -> void: show_intel_tab(0))
 	_tab_chronicle_btn.pressed.connect(func() -> void: show_intel_tab(1))
+	_scout_rivals_btn.pressed.connect(_on_scout_rivals)
+	_break_pact_btn.pressed.connect(_on_break_pact)
 	_intel_close_btn.pressed.connect(func() -> void:
 		_intel_overlay.visible = false
 		_refresh_ui()
@@ -807,6 +812,20 @@ func _on_end_turn() -> void:
 					if DisplayServer.get_name() != "headless":
 						_board_view.flash_nome(raid["nome_id"])
 
+			var revolts: Array = week_rep.get("revolts", [])
+			if not revolts.is_empty():
+				_sfx.play_famine()
+				for rev_entry in revolts:
+					var rev: Dictionary = rev_entry
+					var t_txt := ", -1 troop" if int(rev.get("troop_lost", 0)) > 0 else ""
+					_push_log("Revolt in %s! High unrest sparked tax strike (-%dg%s)." % [
+						String(rev.get("nome_name", "Nome")),
+						int(rev.get("gold_lost", 0)),
+						t_txt,
+					])
+					if DisplayServer.get_name() != "headless":
+						_board_view.flash_nome(rev["nome_id"])
+
 			StorageAdapter.save_state(state)
 			StorageAdapter.append_turn_log({
 				"year": state.year,
@@ -953,10 +972,70 @@ func show_intel_tab(tab_idx: int) -> void:
 	_intel_tab = clampi(tab_idx, 0, 1)
 	_tab_diplomacy_btn.disabled = (_intel_tab == 0)
 	_tab_chronicle_btn.disabled = (_intel_tab == 1)
+	_intel_actions_row.visible = (_intel_tab == 0)
 	if _intel_tab == 0:
 		_intel_body.text = build_intel_summary()
+		_refresh_intel_actions()
 	else:
 		_intel_body.text = build_chronicle_summary()
+
+func _get_breakable_pact_border() -> StringName:
+	if state == null:
+		return &""
+	if _selected_id != &"" and state.nomes.has(_selected_id):
+		var sel_b: StringName = state.nomes[_selected_id].border_nation_id
+		if sel_b != &"" and MatchSimulator.has_active_pact(state, _active_seat, sel_b):
+			return sel_b
+	for pact in state.pacts:
+		if pact.faction_id == _active_seat and not pact.is_exposed:
+			return pact.border_nation_id
+	return &""
+
+func _refresh_intel_actions() -> void:
+	if state == null:
+		return
+	var cur_p: Dictionary = state.players[_active_seat]
+	var can_scout: bool = (
+		_winner_seat < 0
+		and int(cur_p.get("scouts_left", 0)) > 0
+		and int(cur_p.get("treasury", 0)) >= MatchSimulator.SCOUT_COST
+	)
+	_scout_rivals_btn.disabled = not can_scout
+	_scout_rivals_btn.text = "Scout Rivals (%dg)" % MatchSimulator.SCOUT_COST if int(cur_p.get("scouts_left", 0)) > 0 else "Scouts Used"
+
+	var target_b := _get_breakable_pact_border()
+	_break_pact_btn.disabled = (target_b == &"" or _winner_seat >= 0)
+	_break_pact_btn.text = "Break %s Pact" % String(target_b).capitalize() if target_b != &"" else "No Pact to Break"
+
+func _on_scout_rivals() -> void:
+	if state == null or _winner_seat >= 0:
+		return
+	var res := MatchSimulator.scout_rival_pacts(state, _active_seat, _rng)
+	if res["ok"]:
+		if int(res.get("exposed_count", 0)) > 0:
+			_sfx.play_monument()
+		else:
+			_sfx.play_select()
+		_push_log(String(res["message"]))
+	else:
+		_push_log(String(res["reason"]))
+	show_intel_tab(0)
+	_refresh_ui()
+
+func _on_break_pact() -> void:
+	if state == null or _winner_seat >= 0:
+		return
+	var target_b := _get_breakable_pact_border()
+	if target_b == &"":
+		return
+	var res := MatchSimulator.break_border_pact(state, _active_seat, target_b)
+	if res["ok"]:
+		_sfx.play_clash()
+		_push_log(String(res["message"]))
+	else:
+		_push_log(String(res["reason"]))
+	show_intel_tab(0)
+	_refresh_ui()
 
 func build_chronicle_summary() -> String:
 	if state == null:
@@ -992,11 +1071,14 @@ func build_intel_summary() -> String:
 	var lines: Array[String] = []
 
 	var resources: Array[String] = []
+	var unrest_warnings: Array[String] = []
 	for n in MatchSimulator.get_owned_nomes(state, _active_seat):
 		if n.supplied_resource != &"":
 			var r_label := "%s (%s)" % [String(n.supplied_resource).capitalize(), String(n.border_nation_id).capitalize()]
 			if not (r_label in resources):
 				resources.append(r_label)
+		if n.unrest >= 0.70:
+			unrest_warnings.append("%s (%d%%)" % [n.display_name, int(round(n.unrest * 100.0))])
 	lines.append("Border Resources: " + (", ".join(resources) if not resources.is_empty() else "None yet"))
 
 	var perks := MatchSimulator.get_player_resource_perks(state, _active_seat)
@@ -1011,9 +1093,15 @@ func build_intel_summary() -> String:
 		perk_parts.append("-3% Unrest/wk (Luxuries)")
 	lines.append("Active Resource Perks: " + (", ".join(perk_parts) if not perk_parts.is_empty() else "None active"))
 
+	if not unrest_warnings.is_empty():
+		lines.append("Unrest Alert (85%+ Revolts): " + ", ".join(unrest_warnings))
+
 	var my_pacts: Array[String] = []
+	var rival_open_pacts: Array[String] = []
 	for pact in state.pacts:
-		if pact.faction_id == _active_seat and not pact.is_exposed:
+		if pact.is_exposed:
+			continue
+		if pact.faction_id == _active_seat:
 			var kind := "Stealth" if pact.is_stealth else "Open"
 			var risk_pct: int = int(round(clampf(pact.exposure_chance_per_turn * deity.stealth_exposure_mult, 0.0, 0.65) * 100.0)) if pact.is_stealth else 0
 			var bonuses: Array[String] = []
@@ -1026,7 +1114,13 @@ func build_intel_summary() -> String:
 			my_pacts.append("• %s (%s, %d turns, %s, Risk %d%%, Raid-Safe)" % [
 				String(pact.border_nation_id).capitalize(), kind, pact.turns_active, "/".join(bonuses), risk_pct
 			])
+		elif not pact.is_stealth:
+			var r_name: String = state.players[pact.faction_id]["name"]
+			rival_open_pacts.append("• %s ↔ %s (Open Trade)" % [r_name, String(pact.border_nation_id).capitalize()])
+
 	lines.append("\nYour Active Pacts:\n" + ("\n".join(my_pacts) if not my_pacts.is_empty() else "• None (select a border Nome to forge one & deter Shemu raids)"))
+	if not rival_open_pacts.is_empty():
+		lines.append("\nPublic Rival Treaties:\n" + "\n".join(rival_open_pacts))
 
 	if not state.active_clues.is_empty():
 		var recent: Array = state.active_clues.slice(maxi(0, state.active_clues.size() - 4))

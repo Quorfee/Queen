@@ -9,6 +9,8 @@ const HEGEMONY_RATIO := 0.55 # 24 of 42 playable Nomes achieves unification
 const MONUMENT_VICTORY_COUNT := 5
 const MONUMENT_VICTORY_SACRED_SITES := 4
 const MAX_ATTACKS_PER_TURN := 5
+const SCOUT_COST := 8
+const REVOLT_UNREST_THRESHOLD := 0.85
 
 static func create_match_state(
 	lineup: Array[DeityData],
@@ -105,6 +107,7 @@ static func begin_player_turn(state: TurnState, player_idx: int, seasons: Dictio
 	var season_cfg: SeasonConfig = get_season_config(state.week, seasons)
 	player["rerolls_left"] = deity.rerolls_per_turn
 	player["fortifies_left"] = 1
+	player["scouts_left"] = 1
 
 	var owned: Array[NomeData] = get_owned_nomes(state, player_idx)
 	if owned.is_empty():
@@ -294,6 +297,129 @@ static func forge_border_pact(state: TurnState, player_idx: int, border_nation_i
 	state.pacts.append(pact)
 	return {"ok": true, "pact": pact}
 
+static func scout_rival_pacts(state: TurnState, player_idx: int, rng: RandomNumberGenerator) -> Dictionary:
+	var player: Dictionary = state.players[player_idx]
+	if int(player.get("scouts_left", 0)) <= 0:
+		return {"ok": false, "reason": "Royal scouts already dispatched this turn."}
+	if int(player.get("treasury", 0)) < SCOUT_COST:
+		return {"ok": false, "reason": "Need %d gold to dispatch royal scouts." % SCOUT_COST}
+
+	player["treasury"] = int(player["treasury"]) - SCOUT_COST
+	player["scouts_left"] = int(player.get("scouts_left", 1)) - 1
+
+	var deity: DeityData = player["deity"]
+	var detect_chance: float = 0.78 if (deity.id == &"maat" or deity.id == &"thoth") else 0.55
+
+	var rival_stealth: Array[StealthPact] = []
+	for pact in state.pacts:
+		if pact.faction_id != player_idx and pact.is_stealth and not pact.is_exposed:
+			rival_stealth.append(pact)
+
+	if rival_stealth.is_empty():
+		return {
+			"ok": true,
+			"exposed_count": 0,
+			"found_rumor": false,
+			"message": "Royal scouts report no covert rival pacts along the frontiers.",
+		}
+
+	var exposed_names: Array[String] = []
+	var exposed_count: int = 0
+	var is_maat_exposer: bool = (deity.id == &"maat")
+	for pact in rival_stealth:
+		if rng.randf() < detect_chance:
+			pact.is_exposed = true
+			exposed_count += 1
+			var rival_name: String = state.players[pact.faction_id]["name"]
+			var border_name: String = String(pact.border_nation_id).capitalize()
+			exposed_names.append("%s (%s)" % [rival_name, border_name])
+			var penalty: float = 0.38 if is_maat_exposer else 0.25
+			for nome in get_owned_nomes(state, pact.faction_id):
+				if nome.border_nation_id == pact.border_nation_id:
+					nome.unrest = clampf(nome.unrest + penalty, 0.0, 1.0)
+			var msg := "Counter-Intel! %s unmasked %s's stealth pact with %s%s!" % [
+				player["name"], rival_name, border_name,
+				" (Ma'at's Judgment: heavy unrest!)" if is_maat_exposer else ""
+			]
+			state.active_clues.append(msg)
+
+	while state.active_clues.size() > 8:
+		state.active_clues.pop_front()
+
+	if exposed_count > 0:
+		var reward: int = exposed_count * 4
+		player["treasury"] = int(player["treasury"]) + reward
+		return {
+			"ok": true,
+			"exposed_count": exposed_count,
+			"found_rumor": true,
+			"reward": reward,
+			"message": "Unmasked %d covert pact(s): %s (+%dg prestige)." % [exposed_count, ", ".join(exposed_names), reward],
+		}
+
+	var hinted: StealthPact = rival_stealth[rng.randi_range(0, rival_stealth.size() - 1)]
+	var rumor := "Scouts spotted unmarked caravans near %s, but proof slipped away." % String(hinted.border_nation_id).capitalize()
+	state.active_clues.append(rumor)
+	while state.active_clues.size() > 8:
+		state.active_clues.pop_front()
+	return {
+		"ok": true,
+		"exposed_count": 0,
+		"found_rumor": true,
+		"message": rumor,
+	}
+
+static func break_border_pact(state: TurnState, player_idx: int, border_nation_id: StringName) -> Dictionary:
+	var target: StealthPact = null
+	for pact in state.pacts:
+		if pact.faction_id == player_idx and pact.border_nation_id == border_nation_id and not pact.is_exposed:
+			target = pact
+			break
+	if target == null:
+		return {"ok": false, "reason": "No active pact with %s to renounce." % String(border_nation_id).capitalize()}
+
+	target.is_exposed = true
+	var was_open: bool = not target.is_stealth
+	var base_penalty: float = 0.18 if was_open else 0.10
+
+	# Ma'at's Cosmic Order condemns treaty betrayal if any living rival is Ma'at
+	var maat_condemned := false
+	for seat in range(state.players.size()):
+		if seat == player_idx or bool(state.players[seat].get("eliminated", false)):
+			continue
+		var r_deity: DeityData = state.players[seat]["deity"]
+		if r_deity.id == &"maat":
+			maat_condemned = true
+			state.players[seat]["treasury"] = int(state.players[seat].get("treasury", 0)) + 5
+
+	var total_penalty: float = base_penalty + (0.15 if maat_condemned else 0.0)
+	var affected := 0
+	for nome in get_owned_nomes(state, player_idx):
+		if nome.border_nation_id == border_nation_id:
+			nome.unrest = clampf(nome.unrest + total_penalty, 0.0, 1.0)
+			affected += 1
+	if affected == 0:
+		for nome in get_owned_nomes(state, player_idx):
+			nome.unrest = clampf(nome.unrest + total_penalty * 0.5, 0.0, 1.0)
+
+	var p_name: String = state.players[player_idx]["name"]
+	var b_name: String = String(border_nation_id).capitalize()
+	var msg := "%s broke %s pact with %s%s." % [
+		p_name, "an open" if was_open else "a covert", b_name,
+		" — Ma'at condemned the betrayal!" if maat_condemned else ""
+	]
+	state.active_clues.append(msg)
+	while state.active_clues.size() > 8:
+		state.active_clues.pop_front()
+
+	return {
+		"ok": true,
+		"was_open": was_open,
+		"maat_condemned": maat_condemned,
+		"unrest_added": total_penalty,
+		"message": msg,
+	}
+
 static func resolve_attack(
 	state: TurnState,
 	from_id: StringName,
@@ -456,6 +582,7 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 	var famines_this_week: Dictionary = {}
 	var total_famines: int = 0
 	var raids_this_week: Array[Dictionary] = []
+	var revolts_this_week: Array[Dictionary] = []
 
 	var player_unrest_relief: Dictionary = {}
 	for seat in range(state.players.size()):
@@ -469,7 +596,8 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 		var owner_idx: int = nome.owner_id
 		var player: Dictionary = state.players[owner_idx]
 		var deity: DeityData = player["deity"]
-		var luxury_calm: float = float(player_unrest_relief.get(owner_idx, 0.0))
+		var deity_calm: float = 0.02 if (deity.id == &"hathor" or deity.id == &"maat") else 0.0
+		var passive_calm: float = float(player_unrest_relief.get(owner_idx, 0.0)) + deity_calm
 
 		match season_cfg.season:
 			SeasonConfig.Season.AKHET:
@@ -478,7 +606,7 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 					nome.granary = mini(120, nome.granary + int(round(4.0 * season_cfg.nile_fertility_yield_mult)))
 				else:
 					nome.granary = mini(120, nome.granary + 1)
-				nome.unrest = maxf(0.0, nome.unrest - 0.02 - luxury_calm)
+				nome.unrest = maxf(0.0, nome.unrest - 0.02 - passive_calm)
 
 			SeasonConfig.Season.PERET:
 				# Growth & farmer recovery tied to granary health
@@ -488,15 +616,15 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 					nome.granary = maxi(0, nome.granary - 2)
 				else:
 					nome.farmers = maxi(0, nome.farmers - 3)
-				nome.unrest = maxf(0.0, nome.unrest - 0.03 - luxury_calm)
+				nome.unrest = maxf(0.0, nome.unrest - 0.03 - passive_calm)
 
 			SeasonConfig.Season.SHEMU:
 				# Harvest feeds granaries; armies consume grain during campaign season
 				var harvest: int = int(round((float(nome.farmers) / 100.0) * float(nome.base_fertility) * 0.35))
 				var consumption: int = maxi(1, int(round(float(nome.troops) * 0.35 + 1.5)))
 				nome.granary = clampi(nome.granary + harvest - consumption, 0, 120)
-				if luxury_calm > 0.0:
-					nome.unrest = maxf(0.0, nome.unrest - luxury_calm)
+				if passive_calm > 0.0:
+					nome.unrest = maxf(0.0, nome.unrest - passive_calm)
 
 				# Evaluate famine at mid-harvest (week 44) and end-of-year (week 52)
 				if (state.week == 44 or state.week == 52) and (nome.farmers < 42 or nome.granary <= 20):
@@ -528,7 +656,31 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 								"troop_lost": troop_lost,
 							})
 
-	return {"total_famines": total_famines, "famines_by_deity": famines_this_week, "raids": raids_this_week}
+		# High-unrest rebellion check across all seasons (unrest >= 85%)
+		if nome.unrest >= REVOLT_UNREST_THRESHOLD:
+			var revolt_prob: float = clampf((nome.unrest - 0.70) * 0.75 * deity.catastrophe_risk_mult, 0.08, 0.45)
+			if rng.randf() < revolt_prob:
+				var troop_lost := 0
+				if nome.troops > 1:
+					nome.troops -= 1
+					troop_lost = 1
+				var gold_lost: int = mini(4, int(player.get("treasury", 0)))
+				player["treasury"] = int(player.get("treasury", 0)) - gold_lost
+				nome.unrest = maxf(0.25, nome.unrest - 0.35)
+				revolts_this_week.append({
+					"nome_id": nome.id,
+					"nome_name": nome.display_name,
+					"owner_id": owner_idx,
+					"troop_lost": troop_lost,
+					"gold_lost": gold_lost,
+				})
+
+	return {
+		"total_famines": total_famines,
+		"famines_by_deity": famines_this_week,
+		"raids": raids_this_week,
+		"revolts": revolts_this_week,
+	}
 
 static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var player: Dictionary = state.players[player_idx]
@@ -541,10 +693,10 @@ static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, 
 	var difficulty: AIController.Difficulty = player.get("difficulty", AIController.Difficulty.MODERATE)
 	var actions: Array[Dictionary] = []
 
-	# Optional economy / granary improvement if a fertile Nome is at famine risk
+	# Optional economy / granary improvement if a fertile Nome is at famine or revolt risk
 	if difficulty != AIController.Difficulty.EASY and int(player.get("treasury", 0)) >= 14:
 		for nome in get_owned_nomes(state, player_idx):
-			if nome.granary < 30 or nome.farmers < 40:
+			if nome.granary < 30 or nome.farmers < 40 or nome.unrest >= 0.72:
 				var imp := improve_granary(state, player_idx, nome.id)
 				if imp["ok"]:
 					actions.append({"type": "IMPROVE", "nome": nome.id})
@@ -554,11 +706,24 @@ static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, 
 	if int(player.get("treasury", 0)) >= 18 and rng.randf() < 0.25:
 		for nome in get_owned_nomes(state, player_idx):
 			if nome.border_nation_id != &"":
-				var stealth: bool = (difficulty == AIController.Difficulty.HARD and rng.randf() < 0.5)
+				var stealth_chance: float = 0.50 if difficulty == AIController.Difficulty.HARD else (0.25 if difficulty == AIController.Difficulty.MODERATE else 0.0)
+				var stealth: bool = rng.randf() < stealth_chance
 				var p_res := forge_border_pact(state, player_idx, nome.border_nation_id, stealth, rng)
 				if p_res["ok"]:
 					actions.append({"type": "PACT", "border": nome.border_nation_id, "stealth": stealth})
 					break
+
+	# Optional counter-intel scouting for Moderate/Hard AI when rumors or surplus gold exist
+	if difficulty != AIController.Difficulty.EASY and int(player.get("treasury", 0)) >= 24 and rng.randf() < 0.20:
+		var has_rival_stealth := false
+		for pact in state.pacts:
+			if pact.faction_id != player_idx and pact.is_stealth and not pact.is_exposed:
+				has_rival_stealth = true
+				break
+		if has_rival_stealth:
+			var s_res := scout_rival_pacts(state, player_idx, rng)
+			if s_res["ok"] and int(s_res.get("exposed_count", 0)) > 0:
+				actions.append({"type": "SCOUT", "exposed": int(s_res["exposed_count"])})
 
 	# Attack loop using AIController
 	var min_score: float = 9.0 if difficulty == AIController.Difficulty.EASY else 13.5
