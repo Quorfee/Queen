@@ -36,6 +36,8 @@ var _ai_speed: int = SettingsAdapter.AISpeed.NORMAL
 var _tutorial_seen: bool = false
 var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 var _result_recorded: bool = false
+var _confirm_attack: bool = true
+var _armed_target_id: StringName = &""
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
@@ -57,6 +59,7 @@ var _result_recorded: bool = false
 @onready var _standings_label: Label = $RootMargin/MainVBox/ContentSplit/BoardPane/StandingsLabel
 @onready var _board_view: BoardView = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardView
 @onready var _map_layer_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/MapLayerBtn
+@onready var _strike_mode_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/StrikeModeBtn
 @onready var _ai_speed_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/AISpeedBtn
 @onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/NextFrontBtn
 @onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomInBtn
@@ -112,6 +115,11 @@ var _result_recorded: bool = false
 @onready var _save_and_menu_btn: Button = $ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox/ConfirmMenuButtons/SaveAndMenuBtn
 @onready var _stay_btn: Button = $ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox/ConfirmMenuButtons/StayBtn
 
+@onready var _confirm_end_turn_overlay: CenterContainer = $ConfirmEndTurnOverlay
+@onready var _confirm_end_turn_body: Label = $ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox/ConfirmEndTurnBody
+@onready var _end_turn_auto_btn: Button = $ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox/ConfirmEndTurnButtons/EndTurnAutoBtn
+@onready var _end_turn_stay_btn: Button = $ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox/ConfirmEndTurnButtons/EndTurnStayBtn
+
 var _save_slot_buttons: Array[Button] = []
 
 func _ready() -> void:
@@ -166,7 +174,10 @@ func _ready() -> void:
 		_refresh_ui()
 	)
 	_map_layer_btn.pressed.connect(_on_cycle_map_layer)
+	_strike_mode_btn.pressed.connect(_on_toggle_strike_mode)
 	_ai_speed_btn.pressed.connect(_on_cycle_ai_speed)
+	_end_turn_auto_btn.pressed.connect(_on_confirm_end_turn_auto)
+	_end_turn_stay_btn.pressed.connect(_on_confirm_end_turn_stay)
 	_next_front_btn.pressed.connect(_on_next_front)
 	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.18))
 	_zoom_out_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(0.84))
@@ -195,6 +206,8 @@ func _ready() -> void:
 	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
 	_sfx.set_haptics_enabled(bool(prefs["haptics"]))
 	_haptics_btn.text = "Vib" if _sfx.haptics_enabled else "NoVib"
+	_confirm_attack = bool(prefs["confirm_attack"])
+	_strike_mode_btn.text = "2-Tap" if _confirm_attack else "1-Tap"
 	_ai_speed = int(prefs["ai_speed"])
 	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
 	_tutorial_seen = bool(prefs["tutorial_seen"])
@@ -224,6 +237,10 @@ func handle_back_request() -> void:
 		_save_overlay.visible = false
 		_refresh_ui()
 		return
+	if _confirm_end_turn_overlay.visible:
+		_confirm_end_turn_overlay.visible = false
+		_refresh_ui()
+		return
 	if _confirm_menu_overlay.visible:
 		_confirm_menu_overlay.visible = false
 		_refresh_ui()
@@ -232,6 +249,11 @@ func handle_back_request() -> void:
 		return_to_menu_requested.emit()
 		return
 	if _story_overlay.visible or _handoff_overlay.visible:
+		return
+	if _armed_target_id != &"":
+		_armed_target_id = &""
+		_board_view.set_armed_target(&"")
+		_show_default_odds_preview()
 		return
 	if _fortify_mode:
 		_on_toggle_fortify_mode()
@@ -253,9 +275,18 @@ func handle_shortcut_key(keycode: Key) -> bool:
 			_save_overlay.visible = false
 			_refresh_ui()
 			return true
+		if _confirm_end_turn_overlay.visible:
+			_confirm_end_turn_overlay.visible = false
+			_refresh_ui()
+			return true
 		if _confirm_menu_overlay.visible:
 			_confirm_menu_overlay.visible = false
 			_refresh_ui()
+			return true
+		if _armed_target_id != &"":
+			_armed_target_id = &""
+			_board_view.set_armed_target(&"")
+			_show_default_odds_preview()
 			return true
 		if _fortify_mode:
 			_on_toggle_fortify_mode()
@@ -403,6 +434,8 @@ func start_new_match_custom(
 	_save_overlay.visible = false
 	_codex_overlay.visible = false
 	_confirm_menu_overlay.visible = false
+	_confirm_end_turn_overlay.visible = false
+	_armed_target_id = &""
 	_result_recorded = false
 	_copy_seed_btn.text = "Copy Map Seed"
 	_map_layer = BoardView.MapLayer.FACTIONS
@@ -420,6 +453,7 @@ func start_new_match_custom(
 	_push_log("%s takes command! +%d levies ready." % [p["name"], int(report["replenished"])])
 	_board_view.set_state(state)
 	_board_view.set_map_layer(_map_layer)
+	_board_view.set_armed_target(&"")
 	_board_view.reset_camera()
 	_check_story_event()
 	_refresh_selection_highlights()
@@ -440,6 +474,8 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_save_overlay.visible = false
 	_codex_overlay.visible = false
 	_confirm_menu_overlay.visible = false
+	_confirm_end_turn_overlay.visible = false
+	_armed_target_id = &""
 	_result_recorded = (_winner_seat >= 0)
 	_copy_seed_btn.text = "Copy Map Seed"
 	_map_layer = BoardView.MapLayer.FACTIONS
@@ -455,6 +491,7 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_push_log("Campaign resumed — Year %d, Week %d." % [state.year, state.week])
 	_board_view.set_state(state)
 	_board_view.set_map_layer(_map_layer)
+	_board_view.set_armed_target(&"")
 	_board_view.reset_camera()
 	_refresh_selection_highlights()
 	_refresh_ui()
@@ -476,6 +513,7 @@ func _save_preferences() -> void:
 		"dark_mode": dark_mode,
 		"muted": _sfx.muted if _sfx != null else false,
 		"haptics": _sfx.haptics_enabled if _sfx != null else true,
+		"confirm_attack": _confirm_attack,
 		"ai_speed": _ai_speed,
 		"tutorial_seen": _tutorial_seen,
 	})
@@ -531,6 +569,15 @@ func _on_cycle_map_layer() -> void:
 	_map_layer_btn.text = BoardView.map_layer_label(_map_layer)
 	_sfx.play_select()
 
+func _on_toggle_strike_mode() -> void:
+	_confirm_attack = not _confirm_attack
+	_strike_mode_btn.text = "2-Tap" if _confirm_attack else "1-Tap"
+	_armed_target_id = &""
+	_board_view.set_armed_target(&"")
+	_sfx.play_select()
+	_save_preferences()
+	_show_default_odds_preview()
+
 func _on_cycle_ai_speed() -> void:
 	_ai_speed = (_ai_speed + 1) % 3
 	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
@@ -583,10 +630,15 @@ func _on_cycle_commit_mode() -> void:
 			_commit_mode = CommitMode.MAX
 			_commit_mode_btn.text = "Attack: Max"
 	_sfx.play_select()
-	_show_default_odds_preview()
+	if _armed_target_id != &"" and _armed_target_id in _board_view.valid_targets:
+		_show_odds_for_target(_armed_target_id, true)
+	else:
+		_show_default_odds_preview()
 
 func _on_toggle_fortify_mode() -> void:
 	_fortify_mode = not _fortify_mode
+	_armed_target_id = &""
+	_board_view.set_armed_target(&"")
 	_fortify_btn.text = "Fortify: ON" if _fortify_mode else "Fortify"
 	_sfx.play_select()
 	_refresh_selection_highlights()
@@ -594,6 +646,8 @@ func _on_toggle_fortify_mode() -> void:
 
 func _on_nome_selected(nome_id: StringName) -> void:
 	_selected_id = nome_id
+	_armed_target_id = &""
+	_board_view.set_armed_target(&"")
 	if nome_id != &"":
 		_sfx.play_select()
 		if _tutorial_step == 0 and state != null and state.nomes.has(nome_id) and state.nomes[nome_id].owner_id == _active_seat:
@@ -603,18 +657,21 @@ func _on_nome_selected(nome_id: StringName) -> void:
 	_refresh_ui()
 
 func _on_nome_hovered(nome_id: StringName) -> void:
-	if state == null or _selected_id == &"" or _fortify_mode or _has_modal_open():
+	if state == null or _selected_id == &"" or _fortify_mode or _has_modal_open() or _armed_target_id != &"":
 		return
 	if nome_id != &"" and nome_id in _board_view.valid_targets:
-		_show_odds_for_target(nome_id)
+		_show_odds_for_target(nome_id, false)
 
 func _show_default_odds_preview() -> void:
 	if state == null or _selected_id == &"" or _fortify_mode:
 		return
+	if _armed_target_id != &"" and _armed_target_id in _board_view.valid_targets:
+		_show_odds_for_target(_armed_target_id, true)
+		return
 	if not _board_view.valid_targets.is_empty():
-		_show_odds_for_target(_board_view.valid_targets[0])
+		_show_odds_for_target(_board_view.valid_targets[0], false)
 
-func _show_odds_for_target(target_id: StringName) -> void:
+func _show_odds_for_target(target_id: StringName, is_armed: bool = false) -> void:
 	if state == null or not state.nomes.has(_selected_id) or not state.nomes.has(target_id):
 		return
 	var src: NomeData = state.nomes[_selected_id]
@@ -624,8 +681,9 @@ func _show_odds_for_target(target_id: StringName) -> void:
 	if not odds["ok"]:
 		return
 	var warn := " · ⚠ Fertile farmland" if bool(odds["fertile_risk"]) else ""
-	_battle_report_label.text = "Odds vs %s: %s (%dv%d troops · Mods %+d/%+d · Rerolls %d)%s" % [
-		dst.display_name, String(odds["advantage_label"]), int(odds["commit"]), int(odds["def_troops"]),
+	var prefix := "Tap %s again to STRIKE — " % dst.display_name if is_armed else "Odds vs %s: " % dst.display_name
+	_battle_report_label.text = "%s%s (%dv%d troops · Mods %+d/%+d · Rerolls %d)%s" % [
+		prefix, String(odds["advantage_label"]), int(odds["commit"]), int(odds["def_troops"]),
 		int(odds["atk_mod"]), int(odds["def_mod"]), int(odds["atk_rerolls"]), warn
 	]
 	_battle_report_label.visible = true
@@ -644,6 +702,14 @@ func _compute_commit_troops(src: NomeData) -> int:
 func _on_attack_requested(from_id: StringName, to_id: StringName) -> void:
 	if state == null or _winner_seat >= 0 or _has_modal_open():
 		return
+	if _confirm_attack and _armed_target_id != to_id:
+		_armed_target_id = to_id
+		_board_view.set_armed_target(to_id)
+		_show_odds_for_target(to_id, true)
+		_sfx.play_select()
+		return
+	_armed_target_id = &""
+	_board_view.set_armed_target(&"")
 	var src: NomeData = state.nomes[from_id]
 	var dst: NomeData = state.nomes[to_id]
 	var commit: int = _compute_commit_troops(src)
@@ -789,6 +855,33 @@ func _on_forge_pact(is_stealth: bool) -> void:
 func _on_end_turn() -> void:
 	if state == null or _winner_seat >= 0 or _has_modal_open():
 		return
+	var unspent: int = int(state.players[_active_seat].get("reinforcements", 0))
+	if unspent > 0:
+		_confirm_end_turn_body.text = "You still have %d undeployed levy(s). Auto-deploy them to frontier Nomes and end your turn?" % unspent
+		_confirm_end_turn_overlay.visible = true
+		_sfx.play_select()
+		_refresh_ui()
+		return
+	_execute_end_turn()
+
+func _on_confirm_end_turn_auto() -> void:
+	_confirm_end_turn_overlay.visible = false
+	_execute_end_turn()
+
+func _on_confirm_end_turn_stay() -> void:
+	_confirm_end_turn_overlay.visible = false
+	_sfx.play_select()
+	if _selected_id == &"" or not state.nomes.has(_selected_id) or state.nomes[_selected_id].owner_id != _active_seat:
+		var fronts := MatchSimulator.get_frontier_nomes(state, _active_seat)
+		if not fronts.is_empty():
+			_on_nome_selected(fronts[0])
+			_board_view.focus_nome(fronts[0])
+			return
+	_refresh_ui()
+
+func _execute_end_turn() -> void:
+	if state == null or _winner_seat >= 0:
+		return
 
 	if _tutorial_step >= 0:
 		_tutorial_step = -1
@@ -797,6 +890,8 @@ func _on_end_turn() -> void:
 	_turn_deploys.clear()
 	_frontier_cursor = 0
 	_fortify_mode = false
+	_armed_target_id = &""
+	_board_view.set_armed_target(&"")
 	_fortify_btn.text = "Fortify"
 	MatchSimulator.deploy_reinforcements_auto(state, _active_seat, _rng)
 
@@ -1188,6 +1283,7 @@ func _has_modal_open() -> bool:
 		or _save_overlay.visible
 		or _codex_overlay.visible
 		or _confirm_menu_overlay.visible
+		or _confirm_end_turn_overlay.visible
 	)
 
 func _refresh_selection_highlights() -> void:
@@ -1281,6 +1377,7 @@ func _refresh_ui() -> void:
 	_open_pact_btn.disabled = not (has_border and active)
 	_stealth_pact_btn.disabled = not (has_border and active)
 	_end_turn_btn.disabled = not active
+	_end_turn_btn.text = "End Turn (%d levies left)" % pool if pool > 0 else "End Turn"
 
 	_chronicle_label.text = " · ".join(_log_lines.slice(maxi(0, _log_lines.size() - 3)))
 	_board_view.queue_redraw()

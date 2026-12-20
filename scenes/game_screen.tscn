@@ -161,6 +161,11 @@ custom_minimum_size = Vector2(108, 42)
 layout_mode = 2
 text = "Map: Factions"
 
+[node name="StrikeModeBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
+custom_minimum_size = Vector2(68, 42)
+layout_mode = 2
+text = "2-Tap"
+
 [node name="AISpeedBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
 custom_minimum_size = Vector2(74, 42)
 layout_mode = 2
@@ -558,3 +563,47 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Stay in Battle"
+
+[node name="ConfirmEndTurnOverlay" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ConfirmEndTurnPanel" type="PanelContainer" parent="ConfirmEndTurnOverlay"]
+custom_minimum_size = Vector2(410, 0)
+layout_mode = 2
+
+[node name="ConfirmEndTurnVBox" type="VBoxContainer" parent="ConfirmEndTurnOverlay/ConfirmEndTurnPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ConfirmEndTurnTitle" type="Label" parent="ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox"]
+layout_mode = 2
+text = "Unspent Royal Levies"
+horizontal_alignment = 1
+
+[node name="ConfirmEndTurnBody" type="Label" parent="ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox"]
+layout_mode = 2
+text = "You still have undeployed levies. Auto-deploy them to frontier Nomes and end your turn?"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ConfirmEndTurnButtons" type="HBoxContainer" parent="ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="EndTurnAutoBtn" type="Button" parent="ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox/ConfirmEndTurnButtons"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Auto-Deploy & End"
+
+[node name="EndTurnStayBtn" type="Button" parent="ConfirmEndTurnOverlay/ConfirmEndTurnPanel/ConfirmEndTurnVBox/ConfirmEndTurnButtons"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Stay & Deploy"

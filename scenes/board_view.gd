@@ -20,6 +20,7 @@ var state: TurnState = null
 var dark_mode: bool = false
 var map_layer: MapLayer = MapLayer.FACTIONS
 var selected_nome_id: StringName = &""
+var armed_target_id: StringName = &""
 var _hovered_nome_id: StringName = &""
 var valid_targets: Array[StringName] = []
 var fortify_targets: Array[StringName] = []
@@ -105,6 +106,12 @@ func set_selection(nome_id: StringName, attack_list: Array[StringName], fortify_
 	valid_targets = attack_list
 	fortify_targets = fortify_list
 	fortify_mode = is_fortify
+	if armed_target_id != &"" and (is_fortify or not (armed_target_id in valid_targets)):
+		armed_target_id = &""
+	queue_redraw()
+
+func set_armed_target(target_id: StringName) -> void:
+	armed_target_id = target_id
 	queue_redraw()
 
 func flash_nome(nome_id: StringName) -> void:
@@ -238,6 +245,7 @@ func _handle_tap(pos: Vector2) -> void:
 	var hit_id: StringName = _pick_hex_at(pos)
 	if hit_id == &"":
 		selected_nome_id = &""
+		armed_target_id = &""
 		valid_targets.clear()
 		fortify_targets.clear()
 		nome_selected.emit(&"")
@@ -468,6 +476,29 @@ func _draw() -> void:
 
 	# 3. Smoothed Nile River & 3 Delta Channels overlay with Akhet inundation shimmer
 	_draw_nile_system(r, ink_col, bg_col, is_flooded, false)
+
+	# 3b. Armed 2-Tap target-lock aim arrow & crosshair reticle
+	if not fortify_mode and armed_target_id != &"" and selected_nome_id != &"" and _hex_centers.has(selected_nome_id) and _hex_centers.has(armed_target_id):
+		var src_pt: Vector2 = _hex_centers[selected_nome_id]
+		var dst_pt: Vector2 = _hex_centers[armed_target_id]
+		var dir: Vector2 = (dst_pt - src_pt).normalized()
+		var perp := Vector2(-dir.y, dir.x)
+		var start_pt: Vector2 = src_pt + dir * (r * 0.42)
+		var end_pt: Vector2 = dst_pt - dir * (r * 0.46)
+		draw_line(start_pt, end_pt, bg_col, maxf(4.6, r * 0.14), true)
+		draw_line(start_pt, end_pt, ink_col, maxf(2.6, r * 0.08), true)
+		var head_len := r * 0.28
+		draw_colored_polygon(PackedVector2Array([
+			end_pt + dir * (head_len * 0.35),
+			end_pt - dir * (head_len * 0.75) + perp * (head_len * 0.55),
+			end_pt - dir * (head_len * 0.75) - perp * (head_len * 0.55),
+		]), ink_col)
+		var lock_r: float = r * (0.76 + 0.05 * sin(_pulse_phase * 1.4))
+		draw_arc(dst_pt, lock_r, 0.0, TAU, 28, bg_col, 4.4, true)
+		draw_arc(dst_pt, lock_r, 0.0, TAU, 28, ink_col, 2.4, true)
+		for ang in [0.0, PI * 0.5, PI, PI * 1.5]:
+			var v := Vector2(cos(ang), sin(ang))
+			draw_line(dst_pt + v * (lock_r - r * 0.12), dst_pt + v * (lock_r + r * 0.14), ink_col, 2.2, true)
 
 	# 4. Animated march/attack arrow and heroic expanding shockwave ring
 	if _flash_timer > 0.0 and _hex_centers.has(_flash_nome_id):

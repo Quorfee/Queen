@@ -205,15 +205,66 @@ func _initialize() -> void:
 		_fail("Failed to save campaign to Slot 1")
 		return
 
-	game._on_cycle_commit_mode()
+	# Verify 2-Tap Attack Confirmation (first tap arms reticle & odds, Esc disarms, second tap strikes)
+	if not game._confirm_attack or game._strike_mode_btn.text != "2-Tap":
+		_fail("Expected 2-Tap strike confirmation enabled by default")
+		return
+	if not game._board_view.valid_targets.is_empty():
+		var atk_from: StringName = game._selected_id
+		var atk_to: StringName = game._board_view.valid_targets[0]
+		var dst_troops_before: int = game.state.nomes[atk_to].troops
+		game._on_attack_requested(atk_from, atk_to)
+		if game._armed_target_id != atk_to or not game._battle_report_label.text.contains("again to STRIKE"):
+			_fail("First tap in 2-Tap mode should arm target and display STRIKE confirmation odds")
+			return
+		if game.state.nomes[atk_to].troops != dst_troops_before:
+			_fail("First tap in 2-Tap mode should not resolve combat before confirmation")
+			return
+		game._on_cycle_commit_mode()
+		if game._armed_target_id != atk_to:
+			_fail("Cycling commit mode should preserve armed target with live refreshed odds")
+			return
+		game.handle_shortcut_key(KEY_ESCAPE)
+		if game._armed_target_id != &"":
+			_fail("Escape should disarm armed attack target")
+			return
+		game._on_attack_requested(atk_from, atk_to)
+		game._on_attack_requested(atk_from, atk_to)
+		if game._armed_target_id != &"":
+			_fail("Second tap on armed target should resolve attack and clear armed lock")
+			return
+		if game._story_overlay.visible:
+			game._resolve_story_choice(0)
+	game._on_toggle_strike_mode()
+	if game._confirm_attack or game._strike_mode_btn.text != "1-Tap":
+		_fail("Strike mode toggle did not switch from 2-Tap to 1-Tap")
+		return
+	game._on_toggle_strike_mode()
+
 	game._on_toggle_fortify_mode()
 
+	# Verify Unspent Levies End-Turn Guard modal (Stay vs Auto-Deploy & End)
 	var start_week: int = game.state.week
+	if int(game.state.players[0]["reinforcements"]) <= 0:
+		game.state.players[0]["reinforcements"] = 1
+		game._refresh_ui()
+	if not game._end_turn_btn.text.contains("levies left"):
+		_fail("EndTurnBtn should show remaining unspent levies count")
+		return
 	game._on_end_turn()
+	if not game._confirm_end_turn_overlay.visible or game.state.week != start_week:
+		_fail("End Turn with unspent levies should open Unspent Royal Levies confirmation modal")
+		return
+	game._on_confirm_end_turn_stay()
+	if game._confirm_end_turn_overlay.visible or game.state.week != start_week:
+		_fail("Stay & Deploy should dismiss modal without ending the turn")
+		return
+	game._on_end_turn()
+	game._on_confirm_end_turn_auto()
 	await process_frame
 
 	if game.state.week == start_week or game._tutorial_step != -1:
-		_fail("End Turn did not advance week or complete first-turn tutorial")
+		_fail("Auto-Deploy & End did not advance week or complete first-turn tutorial")
 		return
 
 	# 2. Verify Main Menu Android Back exit confirmation & 2-Player Hotseat sequential deity draft
@@ -242,6 +293,9 @@ func _initialize() -> void:
 		_fail("2P Hotseat failed to start on Seat 0")
 		return
 
+	# Deploy all levies first so End Turn proceeds directly without modal
+	hs_game._on_next_front()
+	hs_game._deploy_to_selected(-1)
 	hs_game._on_end_turn()
 	await process_frame
 	if hs_game._active_seat != 1 or not hs_game._handoff_overlay.visible:
