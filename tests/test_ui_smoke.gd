@@ -112,6 +112,15 @@ func _initialize() -> void:
 		_fail("SeasonTimelineBar did not sync theme or current week")
 		return
 	game._on_toggle_mute()
+	game._on_toggle_haptics()
+	if game._sfx.haptics_enabled or game._haptics_btn.text != "NoVib":
+		_fail("Haptics toggle did not disable haptics and update button label")
+		return
+	game._sfx.play_season_turn(SeasonConfig.Season.AKHET)
+	game._sfx.play_season_turn(SeasonConfig.Season.SHEMU)
+	game._sfx.play_raid()
+	game._sfx.play_revolt()
+	game._sfx.play_decree()
 	game._on_cycle_ai_speed()
 	if game._ai_speed != SettingsAdapter.AISpeed.FAST:
 		_fail("AI Speed cycle did not advance from NORMAL to FAST")

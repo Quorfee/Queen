@@ -49,6 +49,7 @@ var _result_recorded: bool = false
 @onready var _codex_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/CodexBtn
 @onready var _intel_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/IntelBtn
 @onready var _mute_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MuteBtn
+@onready var _haptics_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HapticsBtn
 @onready var _theme_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/ThemeBtn
 @onready var _save_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/SaveBtn
 @onready var _menu_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MenuBtn
@@ -155,6 +156,7 @@ func _ready() -> void:
 		_refresh_ui()
 	)
 	_mute_btn.pressed.connect(_on_toggle_mute)
+	_haptics_btn.pressed.connect(_on_toggle_haptics)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
 	_menu_btn.pressed.connect(_on_menu_btn_pressed)
@@ -191,6 +193,8 @@ func _ready() -> void:
 	var prefs := SettingsAdapter.load_settings()
 	_sfx.set_muted(bool(prefs["muted"]))
 	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_sfx.set_haptics_enabled(bool(prefs["haptics"]))
+	_haptics_btn.text = "Vib" if _sfx.haptics_enabled else "NoVib"
 	_ai_speed = int(prefs["ai_speed"])
 	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
 	_tutorial_seen = bool(prefs["tutorial_seen"])
@@ -471,6 +475,7 @@ func _save_preferences() -> void:
 	SettingsAdapter.save_settings({
 		"dark_mode": dark_mode,
 		"muted": _sfx.muted if _sfx != null else false,
+		"haptics": _sfx.haptics_enabled if _sfx != null else true,
 		"ai_speed": _ai_speed,
 		"tutorial_seen": _tutorial_seen,
 	})
@@ -487,6 +492,14 @@ func _is_multi_human() -> bool:
 func _on_toggle_mute() -> void:
 	_sfx.set_muted(not _sfx.muted)
 	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_save_preferences()
+
+func _on_toggle_haptics() -> void:
+	_sfx.set_haptics_enabled(not _sfx.haptics_enabled)
+	_haptics_btn.text = "Vib" if _sfx.haptics_enabled else "NoVib"
+	if _sfx.haptics_enabled:
+		_sfx.trigger_haptic(&"deploy")
+	_sfx.play_select()
 	_save_preferences()
 
 func _on_toggle_theme() -> void:
@@ -801,13 +814,13 @@ func _on_end_turn() -> void:
 				_sfx.play_famine()
 				_push_log("Famine struck %d Nome(s) across the valley!" % int(week_rep["total_famines"]))
 			elif new_season != prev_season:
-				_sfx.play_season()
+				_sfx.play_season_turn(new_season)
 				_push_log("Season turned to %s!" % DeityRegistry.season_name(new_season))
 				prev_season = new_season
 
 			var raids: Array = week_rep.get("raids", [])
 			if not raids.is_empty():
-				_sfx.play_clash()
+				_sfx.play_raid()
 				for raid_entry in raids:
 					var raid: Dictionary = raid_entry
 					var loss_txt := ", -1 troop" if int(raid.get("troop_lost", 0)) > 0 else ""
@@ -821,7 +834,7 @@ func _on_end_turn() -> void:
 
 			var revolts: Array = week_rep.get("revolts", [])
 			if not revolts.is_empty():
-				_sfx.play_famine()
+				_sfx.play_revolt()
 				for rev_entry in revolts:
 					var rev: Dictionary = rev_entry
 					var t_txt := ", -1 troop" if int(rev.get("troop_lost", 0)) > 0 else ""
@@ -919,6 +932,7 @@ func _check_story_event() -> void:
 	_choice_btn_a.text = choices[0]["label"]
 	_choice_btn_b.text = choices[1]["label"]
 	_story_overlay.visible = true
+	_sfx.play_decree()
 
 func _resolve_story_choice(idx: int) -> void:
 	if _pending_story_event.is_empty() or state == null:
@@ -932,7 +946,7 @@ func _resolve_story_choice(idx: int) -> void:
 	state.players[0]["story_events_seen"] = seen_raw
 	_pending_story_event = {}
 	_story_overlay.visible = false
-	_sfx.play_monument()
+	_sfx.play_decree()
 	_push_log(summary)
 	_refresh_selection_highlights()
 	_refresh_ui()

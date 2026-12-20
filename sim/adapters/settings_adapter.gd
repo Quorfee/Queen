@@ -13,6 +13,7 @@ static func defaults() -> Dictionary:
 	return {
 		"dark_mode": true,
 		"muted": false,
+		"haptics": true,
 		"ai_speed": AISpeed.NORMAL,
 		"tutorial_seen": false,
 	}
@@ -24,6 +25,7 @@ static func load_settings(path: String = DEFAULT_PATH) -> Dictionary:
 		return data
 	data["dark_mode"] = bool(cfg.get_value("ui", "dark_mode", data["dark_mode"]))
 	data["muted"] = bool(cfg.get_value("audio", "muted", data["muted"]))
+	data["haptics"] = bool(cfg.get_value("audio", "haptics", data["haptics"]))
 	data["ai_speed"] = clampi(int(cfg.get_value("gameplay", "ai_speed", data["ai_speed"])), 0, 2)
 	data["tutorial_seen"] = bool(cfg.get_value("gameplay", "tutorial_seen", data["tutorial_seen"]))
 	return data
@@ -32,6 +34,7 @@ static func save_settings(data: Dictionary, path: String = DEFAULT_PATH) -> Erro
 	var cfg := ConfigFile.new()
 	cfg.set_value("ui", "dark_mode", bool(data.get("dark_mode", true)))
 	cfg.set_value("audio", "muted", bool(data.get("muted", false)))
+	cfg.set_value("audio", "haptics", bool(data.get("haptics", true)))
 	cfg.set_value("gameplay", "ai_speed", clampi(int(data.get("ai_speed", AISpeed.NORMAL)), 0, 2))
 	cfg.set_value("gameplay", "tutorial_seen", bool(data.get("tutorial_seen", false)))
 	return cfg.save(path)
