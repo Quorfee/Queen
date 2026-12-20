@@ -926,7 +926,7 @@ func _check_story_event() -> void:
 	if ev.is_empty():
 		return
 	_pending_story_event = ev
-	_story_title.text = ev["title"]
+	_story_title.text = "Decree %d/%d — %s" % [seen.size() + 1, StoryDirector.TOTAL_DECREES, String(ev["title"])]
 	_story_body.text = ev["body"]
 	var choices: Array = ev["choices"]
 	_choice_btn_a.text = choices[0]["label"]
@@ -948,6 +948,7 @@ func _resolve_story_choice(idx: int) -> void:
 	_story_overlay.visible = false
 	_sfx.play_decree()
 	_push_log(summary)
+	_check_match_end()
 	_refresh_selection_highlights()
 	_refresh_ui()
 
@@ -1114,6 +1115,9 @@ func build_intel_summary() -> String:
 	var cur_p: Dictionary = state.players[_active_seat]
 	var deity: DeityData = cur_p["deity"]
 	var lines: Array[String] = []
+	if state.is_story_mode:
+		var prog := StoryDirector.get_story_progress(state)
+		lines.append("Story Campaign: %d/%d Royal Decrees Enacted" % [int(prog["seen"]), int(prog["total"])])
 
 	var resources: Array[String] = []
 	var unrest_warnings: Array[String] = []

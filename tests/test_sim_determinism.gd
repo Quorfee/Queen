@@ -179,6 +179,51 @@ func _test_story_director() -> void:
 	var famine_ev := StoryDirector.evaluate_pending_event(state, [&"coronation", &"memphis_apex", &"punt_expedition", &"karnak_obelisks", &"nubian_gold"])
 	_assert_true(not famine_ev.is_empty() and famine_ev["id"] == &"lean_shemu", "StoryDirector triggers Lean Shemu decree after first famine")
 
+	var base_seen: Array[StringName] = [
+		&"coronation", &"first_akhet", &"memphis_apex", &"punt_expedition",
+		&"karnak_obelisks", &"nubian_gold", &"lean_shemu", &"two_lands_prelude",
+	]
+	state.players[0]["monuments"] = 2
+	var bahari_ev := StoryDirector.evaluate_pending_event(state, base_seen)
+	_assert_true(not bahari_ev.is_empty() and bahari_ev["id"] == &"deir_el_bahari", "StoryDirector triggers Terraces of Deir el-Bahari at 2+ Monuments")
+	StoryDirector.apply_choice(state, "terraces_monument")
+	_assert_true(int(state.players[0]["monuments"]) == 3, "Deir el-Bahari choice commissions +1 Monument")
+
+	base_seen.append(&"deir_el_bahari")
+	state.nomes[&"canopus"].owner_id = 0
+	var cedar_ev := StoryDirector.evaluate_pending_event(state, base_seen)
+	_assert_true(not cedar_ev.is_empty() and cedar_ev["id"] == &"byblos_cedar", "StoryDirector triggers Cedar Barges of Byblos when holding a Coast/Cedar Nome")
+
+	base_seen.append(&"byblos_cedar")
+	state.week = 40
+	state.nomes[&"taposiris"].owner_id = 0
+	var watch_ev := StoryDirector.evaluate_pending_event(state, base_seen)
+	_assert_true(not watch_ev.is_empty() and watch_ev["id"] == &"frontier_watch", "StoryDirector triggers Frontier Watchfires during Shemu on unpact'd border")
+
+	base_seen.append(&"frontier_watch")
+	state.active_clues.append("Whispers along the Levant border.")
+	var court_ev := StoryDirector.evaluate_pending_event(state, base_seen)
+	_assert_true(not court_ev.is_empty() and court_ev["id"] == &"whispers_at_court", "StoryDirector triggers Whispers in the Vizier's Court when intel clues exist")
+	state.players[0]["scouts_left"] = 0
+	StoryDirector.apply_choice(state, "royal_spymaster")
+	_assert_true(int(state.players[0]["scouts_left"]) >= 1, "Royal Spymaster decree refreshes counter-intel scouts")
+
+	base_seen.append(&"whispers_at_court")
+	state.nomes[&"bahariya"].owner_id = 0
+	var oasis_ev := StoryDirector.evaluate_pending_event(state, base_seen)
+	_assert_true(not oasis_ev.is_empty() and oasis_ev["id"] == &"oases_caravan", "StoryDirector triggers Incense Roads of the Western Oases when holding an Oasis")
+
+	base_seen.append(&"oases_caravan")
+	state.nomes[&"memphis"].unrest = 0.72
+	var opet_ev := StoryDirector.evaluate_pending_event(state, base_seen)
+	_assert_true(not opet_ev.is_empty() and opet_ev["id"] == &"festival_of_opet", "StoryDirector triggers Great Festival of Opet when unrest >= 65%%")
+	StoryDirector.apply_choice(state, "opet_procession")
+	_assert_true(state.nomes[&"memphis"].unrest <= 0.35, "Festival of Opet Golden Barque calms unrest across Egypt")
+
+	state.players[0]["story_events_seen"] = base_seen
+	var prog := StoryDirector.get_story_progress(state)
+	_assert_true(int(prog["total"]) == 14 and int(prog["seen"]) == base_seen.size(), "StoryDirector.get_story_progress tracks X/14 enacted decrees")
+
 func _test_google_play_adapter_offline() -> void:
 	var adapter := GooglePlayStoreAdapter.new()
 	_assert_true(not adapter.is_store_available(), "GooglePlayStoreAdapter degrades cleanly to offline off-Android")
