@@ -55,7 +55,11 @@ static func _build_rules_text() -> String:
 		+ "2. Attack: With your Nome selected (2+ troops), tap any pulsing ringed enemy/neutral neighbor. Use Attack: Max / Half / Safe to size your force.\n"
 		+ "3. Fortify (1/turn): Toggle Fortify to shift troops to an adjacent friendly Nome.\n"
 		+ "4. Build & Diplomacy: Expand Granaries to guard against famine, raise Monuments on Sacred Sites to calm unrest and earn levies, or forge Open/Stealth Pacts on Border Nomes (□).\n"
-		+ "5. End Turn: Remaining seats act and the Nile calendar advances 1 week."
+		+ "5. End Turn: Remaining seats act and the Nile calendar advances 1 week.\n\n"
+		+ "DESKTOP KEYBOARD SHORTCUTS\n"
+		+ "• N: Next Front   ·   F: Toggle Fortify   ·   U: Undo Levy\n"
+		+ "• I: Intel / Chronicle   ·   C: Royal Codex   ·   Enter: End Turn\n"
+		+ "• + / −: Zoom Map   ·   0: Fit Map   ·   Esc: Close Modal"
 	)
 
 static func _build_seasons_text() -> String:

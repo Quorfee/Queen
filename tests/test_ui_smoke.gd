@@ -6,6 +6,23 @@ func _fail(msg: String) -> void:
 	quit(1)
 
 func _initialize() -> void:
+	# Ensure clean preference state for deterministic test run
+	SettingsAdapter.delete_settings()
+
+	# 0a. Verify IntroScreen instantiates cleanly and runs procedural fallback
+	var intro_packed := load("res://scenes/intro_screen.tscn") as PackedScene
+	if intro_packed == null:
+		_fail("Could not load res://scenes/intro_screen.tscn")
+		return
+	var intro_node := intro_packed.instantiate() as IntroScreen
+	root.add_child(intro_node)
+	await process_frame
+	if intro_node._using_video or not intro_node._center_box.visible:
+		_fail("IntroScreen should show procedural two-tone splash when intro.ogv is absent")
+		return
+	intro_node.queue_free()
+	await process_frame
+
 	var main_packed := load("res://scenes/main.tscn") as PackedScene
 	if main_packed == null:
 		_fail("Could not load res://scenes/main.tscn")
@@ -15,7 +32,7 @@ func _initialize() -> void:
 	root.add_child(main_node)
 	await process_frame
 
-	# 0. Verify Royal Codex opens and cycles all 3 tabs (Rules, Seasons, 12 Deities)
+	# 0b. Verify Royal Codex opens and cycles all 3 tabs (Rules, Seasons, 12 Deities)
 	main_node._codex_overlay.open(0)
 	main_node._codex_overlay.show_tab(1)
 	main_node._codex_overlay.show_tab(2)
@@ -24,7 +41,7 @@ func _initialize() -> void:
 		return
 	main_node._codex_overlay.visible = false
 
-	# 1. Verify Custom Seed + Story Mode launch, Coronation decree, Guided Tutorial, Portrait/Landscape, and Save Slot
+	# 1. Verify Custom Seed + Story Mode launch, Coronation decree, Guided Tutorial, Keyboard Shortcuts, and Save Slot
 	main_node._seed_input.text = "hatshepsut"
 	var expected_seed: int = MainMenu.parse_seed_text("hatshepsut")
 	main_node._on_start_pressed()
@@ -44,13 +61,12 @@ func _initialize() -> void:
 		_fail("Story overlay did not dismiss after choosing decree")
 		return
 
-	# Verify guided first-turn tutorial advances via Next Front -> Deploy -> Undo Levy -> Deploy
+	# Verify guided first-turn tutorial advances via Keyboard N (Next Front) -> Deploy -> Undo Levy -> Deploy
 	if game._tutorial_step != 0 or not game._tutorial_row.visible:
 		_fail("Expected Guided Tutorial Step 0 after Coronation")
 		return
-	game._on_next_front()
-	if game._selected_id == &"" or game._tutorial_step != 1:
-		_fail("Next Front did not select an owned frontier Nome and advance tutorial to Step 1")
+	if not game.handle_shortcut_key(KEY_N) or game._selected_id == &"" or game._tutorial_step != 1:
+		_fail("Keyboard N (Next Front) did not select an owned frontier Nome and advance tutorial to Step 1")
 		return
 	if not game._battle_report_label.visible or not game._battle_report_label.text.begins_with("Odds vs "):
 		_fail("Selecting frontier Nome did not display Pre-Attack Odds preview")
@@ -61,9 +77,8 @@ func _initialize() -> void:
 	if game._tutorial_step != 2 or int(game.state.players[0]["reinforcements"]) != pool_before - 1:
 		_fail("Tutorial did not advance to Step 2 after deploying levies")
 		return
-	game._on_undo_levy()
-	if int(game.state.players[0]["reinforcements"]) != pool_before:
-		_fail("Undo Levy did not return deployed troop to reinforcement pool")
+	if not game.handle_shortcut_key(KEY_U) or int(game.state.players[0]["reinforcements"]) != pool_before:
+		_fail("Keyboard U (Undo Levy) did not return deployed troop to reinforcement pool")
 		return
 	game._deploy_to_selected(1)
 
@@ -80,19 +95,27 @@ func _initialize() -> void:
 		_fail("Landscape viewport should use horizontal BoxContainer layout")
 		return
 
-	# Verify Theme, Mute, 2-tab Intel/Chronicle Drawer, Save Slot 1 modal, Commit, Fortify, and Turn advance
+	# Verify Theme, Mute, AI Speed cycle, Keyboard I/Esc for Intel/Chronicle, Save Slot 1, and Turn advance
 	game.apply_theme(false)
 	game.apply_theme(true)
 	game._on_toggle_mute()
-	game._on_toggle_intel()
+	game._on_cycle_ai_speed()
+	if game._ai_speed != SettingsAdapter.AISpeed.FAST:
+		_fail("AI Speed cycle did not advance from NORMAL to FAST")
+		return
+
+	game.handle_shortcut_key(KEY_I)
 	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
-		_fail("Diplomacy & Intel drawer failed to open or render summary")
+		_fail("Keyboard I did not open Diplomacy & Intel drawer")
 		return
 	game.show_intel_tab(1)
 	if not game._intel_body.text.contains("TERRITORY CONTROL") or not game._intel_body.text.contains("ROYAL CHRONICLE"):
 		_fail("Chronicle & Map Share tab failed to render territory bars and history")
 		return
-	game._on_toggle_intel()
+	game.handle_shortcut_key(KEY_ESCAPE)
+	if game._intel_overlay.visible:
+		_fail("Keyboard Escape did not close Intel drawer")
+		return
 
 	game._on_save_pressed()
 	if not game._save_overlay.visible:
@@ -144,5 +167,6 @@ func _initialize() -> void:
 
 	StorageAdapter.delete_slot(0)
 	StorageAdapter.delete_slot(1)
-	print("PASS: Codex, Custom Seed, Guided Tutorial, Save Slots, Portrait/Landscape, SoundFX, and 2P Hotseat verified!")
+	SettingsAdapter.delete_settings()
+	print("PASS: IntroScreen, Settings persistence, Keyboard Shortcuts, AI Speed, Codex, Save Slots, and 2P Hotseat verified!")
 	quit(0)

@@ -1,0 +1,66 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scenes/intro_screen.gd" id="1_intro"]
+[ext_resource type="Script" path="res://ui/sound_fx.gd" id="2_sfx"]
+[ext_resource type="Script" path="res://ui/animated_emblem.gd" id="3_emblem"]
+[ext_resource type="Texture2D" path="res://branding/banners/queen-of-the-nile-by-quorfee/queen-of-the-nile-by-quorfee-banner-icon-left.png" id="4_banner"]
+
+[node name="IntroScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_intro")
+
+[node name="SoundFX" type="Node" parent="."]
+script = ExtResource("2_sfx")
+
+[node name="VideoPlayer" type="VideoStreamPlayer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+expand = true
+
+[node name="CenterBox" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="IntroVBox" type="VBoxContainer" parent="CenterBox"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="EmblemWrap" type="CenterContainer" parent="CenterBox/IntroVBox"]
+layout_mode = 2
+
+[node name="AnimatedEmblem" type="Control" parent="CenterBox/IntroVBox/EmblemWrap"]
+custom_minimum_size = Vector2(156, 156)
+layout_mode = 2
+script = ExtResource("3_emblem")
+
+[node name="BannerRect" type="TextureRect" parent="CenterBox/IntroVBox"]
+custom_minimum_size = Vector2(440, 136)
+layout_mode = 2
+texture = ExtResource("4_banner")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SubtitleLabel" type="Label" parent="CenterBox/IntroVBox"]
+layout_mode = 2
+text = "UNITE THE TWO LANDS"
+horizontal_alignment = 1
+
+[node name="SkipLabel" type="Label" parent="CenterBox/IntroVBox"]
+layout_mode = 2
+text = "Tap or press any key to begin"
+horizontal_alignment = 1

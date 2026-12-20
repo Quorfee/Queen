@@ -32,6 +32,8 @@ var _turn_deploys: Array[Dictionary] = [] # Undo stack for current turn levy pla
 var _frontier_cursor: int = 0
 var _intel_tab: int = 0 # 0=Diplomacy, 1=Chronicle & Territory
 var _chronicle_history: Array[String] = []
+var _ai_speed: int = SettingsAdapter.AISpeed.NORMAL
+var _tutorial_seen: bool = false
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
@@ -49,6 +51,7 @@ var _chronicle_history: Array[String] = []
 @onready var _content_split: BoxContainer = $RootMargin/MainVBox/ContentSplit
 @onready var _standings_label: Label = $RootMargin/MainVBox/ContentSplit/BoardPane/StandingsLabel
 @onready var _board_view: BoardView = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardView
+@onready var _ai_speed_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/AISpeedBtn
 @onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/NextFrontBtn
 @onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomInBtn
 @onready var _zoom_out_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomOutBtn
@@ -121,7 +124,9 @@ func _ready() -> void:
 	_codex_overlay.closed.connect(_refresh_ui)
 	_tutorial_skip_btn.pressed.connect(func() -> void:
 		_tutorial_step = -1
+		_tutorial_seen = true
 		_tutorial_row.visible = false
+		_save_preferences()
 	)
 	_intel_btn.pressed.connect(_on_toggle_intel)
 	_tab_diplomacy_btn.pressed.connect(func() -> void: show_intel_tab(0))
@@ -138,6 +143,7 @@ func _ready() -> void:
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
 	_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
+	_ai_speed_btn.pressed.connect(_on_cycle_ai_speed)
 	_next_front_btn.pressed.connect(_on_next_front)
 	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.18))
 	_zoom_out_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(0.84))
@@ -160,11 +166,94 @@ func _ready() -> void:
 	)
 	_result_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
 
+	var prefs := SettingsAdapter.load_settings()
+	_sfx.set_muted(bool(prefs["muted"]))
+	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_ai_speed = int(prefs["ai_speed"])
+	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
+	_tutorial_seen = bool(prefs["tutorial_seen"])
+
 	apply_theme(dark_mode)
 	_update_responsive_layout()
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not visible or state == null:
+		return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo:
+			if handle_shortcut_key(ke.keycode):
+				get_viewport().set_input_as_handled()
+
+func handle_shortcut_key(keycode: Key) -> bool:
+	if keycode == KEY_ESCAPE:
+		if _codex_overlay.visible:
+			_codex_overlay.visible = false
+			_refresh_ui()
+			return true
+		if _intel_overlay.visible:
+			_intel_overlay.visible = false
+			_refresh_ui()
+			return true
+		if _save_overlay.visible:
+			_save_overlay.visible = false
+			_refresh_ui()
+			return true
+		if _fortify_mode:
+			_on_toggle_fortify_mode()
+			return true
+		return false
+
+	if _has_modal_open():
+		if keycode == KEY_I and _intel_overlay.visible:
+			_on_toggle_intel()
+			return true
+		if keycode == KEY_C and _codex_overlay.visible:
+			_codex_overlay.visible = false
+			_refresh_ui()
+			return true
+		return false
+
+	match keycode:
+		KEY_N:
+			_on_next_front()
+			return true
+		KEY_F:
+			if not _fortify_btn.disabled:
+				_on_toggle_fortify_mode()
+			return true
+		KEY_U:
+			if not _undo_levy_btn.disabled:
+				_on_undo_levy()
+			return true
+		KEY_I:
+			_on_toggle_intel()
+			return true
+		KEY_C:
+			_codex_overlay.open(0)
+			_refresh_ui()
+			return true
+		KEY_ENTER, KEY_KP_ENTER:
+			if not _end_turn_btn.disabled:
+				_on_end_turn()
+			return true
+		KEY_EQUAL, KEY_KP_ADD:
+			_board_view.adjust_zoom(1.18)
+			return true
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_board_view.adjust_zoom(0.84)
+			return true
+		KEY_0, KEY_KP_0:
+			_board_view.reset_camera()
+			return true
+	return false
+
 func _process(delta: float) -> void:
 	if _ai_replay_queue.is_empty():
+		return
+	var delay: float = SettingsAdapter.ai_step_delay(_ai_speed)
+	if delay <= 0.0:
+		_ai_replay_queue.clear()
 		return
 	_ai_replay_timer -= delta
 	if _ai_replay_timer <= 0.0:
@@ -174,7 +263,7 @@ func _process(delta: float) -> void:
 			_sfx.play_capture()
 		else:
 			_sfx.play_clash()
-		_ai_replay_timer = 0.45
+		_ai_replay_timer = delay
 
 func is_landscape_layout() -> bool:
 	return size.x > size.y * 1.05
@@ -257,7 +346,7 @@ func start_new_match_custom(
 	_frontier_cursor = 0
 	_chronicle_history.clear()
 	_log_lines.clear()
-	_tutorial_step = 0
+	_tutorial_step = -1 if _tutorial_seen else 0
 
 	var report := MatchSimulator.begin_player_turn(state, _active_seat, _seasons, _rng)
 	var p: Dictionary = state.players[_active_seat]
@@ -306,6 +395,14 @@ func apply_theme(is_dark: bool) -> void:
 	if _theme_btn != null:
 		_theme_btn.text = "Light" if dark_mode else "Dark"
 
+func _save_preferences() -> void:
+	SettingsAdapter.save_settings({
+		"dark_mode": dark_mode,
+		"muted": _sfx.muted if _sfx != null else false,
+		"ai_speed": _ai_speed,
+		"tutorial_seen": _tutorial_seen,
+	})
+
 func _is_multi_human() -> bool:
 	if state == null:
 		return false
@@ -318,9 +415,19 @@ func _is_multi_human() -> bool:
 func _on_toggle_mute() -> void:
 	_sfx.set_muted(not _sfx.muted)
 	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_save_preferences()
 
 func _on_toggle_theme() -> void:
 	apply_theme(not dark_mode)
+	_save_preferences()
+
+func _on_cycle_ai_speed() -> void:
+	_ai_speed = (_ai_speed + 1) % 3
+	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
+	if _ai_speed == SettingsAdapter.AISpeed.INSTANT:
+		_ai_replay_queue.clear()
+	_sfx.play_select()
+	_save_preferences()
 
 func _on_save_pressed() -> void:
 	if state == null:
@@ -573,7 +680,10 @@ func _on_end_turn() -> void:
 	if state == null or _winner_seat >= 0 or _has_modal_open():
 		return
 
-	_tutorial_step = -1
+	if _tutorial_step >= 0:
+		_tutorial_step = -1
+		_tutorial_seen = true
+		_save_preferences()
 	_turn_deploys.clear()
 	_frontier_cursor = 0
 	_fortify_mode = false
@@ -618,7 +728,7 @@ func _on_end_turn() -> void:
 			var ai_res := MatchSimulator.run_ai_turn(state, next_seat, _seasons, _rng)
 			var captures := 0
 			for act in ai_res["actions"]:
-				if act.has("from") and act.has("to") and DisplayServer.get_name() != "headless":
+				if act.has("from") and act.has("to") and DisplayServer.get_name() != "headless" and _ai_speed != SettingsAdapter.AISpeed.INSTANT:
 					_ai_replay_queue.append({
 						"from": act["from"],
 						"to": act["to"],

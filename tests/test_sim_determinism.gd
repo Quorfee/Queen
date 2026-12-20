@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_google_play_adapter_offline()
 	_test_determinism()
 	_test_storage_roundtrip()
+	_test_settings_adapter()
 	_test_bundled_fonts()
 
 	if _failures > 0:
@@ -219,6 +220,27 @@ func _test_storage_roundtrip() -> void:
 	var loaded := StorageAdapter.load_slot(2)
 	_assert_true(loaded != null and loaded.rng_seed == 909 and loaded.is_story_mode and loaded.nomes.size() == 48, "StorageAdapter loaded Slot 2 TurnState with intact fields")
 	StorageAdapter.delete_slot(2)
+
+func _test_settings_adapter() -> void:
+	var cfg_path := "user://test_settings_roundtrip.cfg"
+	SettingsAdapter.delete_settings(cfg_path)
+	var err := SettingsAdapter.save_settings({
+		"dark_mode": false,
+		"muted": true,
+		"ai_speed": SettingsAdapter.AISpeed.FAST,
+		"tutorial_seen": true,
+	}, cfg_path)
+	_assert_true(err == OK, "SettingsAdapter saved user preferences to ConfigFile")
+	var loaded := SettingsAdapter.load_settings(cfg_path)
+	_assert_true(
+		not bool(loaded["dark_mode"])
+		and bool(loaded["muted"])
+		and int(loaded["ai_speed"]) == SettingsAdapter.AISpeed.FAST
+		and bool(loaded["tutorial_seen"]),
+		"SettingsAdapter reloaded all preference flags accurately"
+	)
+	_assert_true(SettingsAdapter.ai_step_delay(SettingsAdapter.AISpeed.INSTANT) == 0.0, "AISpeed.INSTANT returns 0.0s replay delay")
+	SettingsAdapter.delete_settings(cfg_path)
 
 func _test_bundled_fonts() -> void:
 	var d_font := ThemePalette.display_font()

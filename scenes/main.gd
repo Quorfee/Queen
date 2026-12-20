@@ -65,6 +65,8 @@ func _ready() -> void:
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	_load_close_btn.pressed.connect(func() -> void: _load_overlay.visible = false)
 
+	var prefs := SettingsAdapter.load_settings()
+	dark_mode = bool(prefs["dark_mode"])
 	_apply_theme(dark_mode)
 	_reset_draft()
 	_refresh_continue_btn()
@@ -155,6 +157,9 @@ func _apply_theme(is_dark: bool) -> void:
 
 func _on_toggle_theme() -> void:
 	_apply_theme(not dark_mode)
+	var prefs := SettingsAdapter.load_settings()
+	prefs["dark_mode"] = dark_mode
+	SettingsAdapter.save_settings(prefs)
 
 func _on_mode_changed(idx: int) -> void:
 	_human_count = _mode_btn.get_item_id(idx)
