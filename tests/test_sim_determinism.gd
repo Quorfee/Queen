@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_test_bundled_fonts()
 	_test_border_resources_and_raids()
 	_test_safe_area_helper()
+	_test_nile_visual_helpers()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -372,3 +373,18 @@ func _test_safe_area_helper() -> void:
 		int(empty["top"]) == 12 and int(empty["bottom"]) == 12 and int(empty["left"]) == 12 and int(empty["right"]) == 12,
 		"SafeAreaHelper falls back to base margin when safe area is unavailable"
 	)
+
+func _test_nile_visual_helpers() -> void:
+	var raw := PackedVector2Array([Vector2(0, 0), Vector2(40, 20), Vector2(80, 0)])
+	var smoothed := BoardView.smooth_polyline(raw, 2)
+	_assert_true(
+		smoothed.size() > raw.size() and smoothed[0] == raw[0] and smoothed[smoothed.size() - 1] == raw[raw.size() - 1],
+		"BoardView.smooth_polyline subdivides river curve while preserving endpoints (%d pts)" % smoothed.size()
+	)
+	var r1: float = SeasonTimelineBar.week_progress_ratio(1)
+	var r52: float = SeasonTimelineBar.week_progress_ratio(52)
+	_assert_true(r1 > 0.0 and r1 < r52 and r52 < 1.0, "SeasonTimelineBar.week_progress_ratio spans (0, 1) monotonically")
+	_assert_true(SeasonTimelineBar.describe_next_milestone(5).contains("Peret in 13w"), "SeasonTimelineBar milestone for Akhet Wk 5 counts down to Peret")
+	_assert_true(SeasonTimelineBar.describe_next_milestone(20).contains("Shemu in 15w"), "SeasonTimelineBar milestone for Peret Wk 20 counts down to Shemu")
+	_assert_true(SeasonTimelineBar.describe_next_milestone(36).contains("Raid check Wk 40"), "SeasonTimelineBar milestone for Shemu Wk 36 warns of Wk 40 Raid check")
+	_assert_true(SeasonTimelineBar.describe_next_milestone(42).contains("Famine check Wk 44"), "SeasonTimelineBar milestone for Shemu Wk 42 warns of Wk 44 Famine check")

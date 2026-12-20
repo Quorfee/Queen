@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scenes/game_screen.gd" id="1_game"]
 [ext_resource type="Script" path="res://scenes/board_view.gd" id="2_board"]
 [ext_resource type="Script" path="res://ui/sound_fx.gd" id="3_sfx"]
 [ext_resource type="PackedScene" path="res://ui/codex_overlay.tscn" id="4_codex"]
+[ext_resource type="Script" path="res://ui/season_timeline_bar.gd" id="5_timeline"]
 
 [node name="GameScreen" type="Control"]
 layout_mode = 3
@@ -94,6 +95,11 @@ layout_mode = 2
 text = "Queen Hatshepsut (Ra) | Nomes: 3/24 | Gold: 20 | Levies: 0"
 autowrap_mode = 2
 
+[node name="SeasonTimelineBar" type="Control" parent="RootMargin/MainVBox/TopBar/TopVBox"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+script = ExtResource("5_timeline")
+
 [node name="TutorialRow" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar/TopVBox"]
 visible = false
 layout_mode = 2
@@ -142,7 +148,7 @@ theme_override_constants/separation = 8
 [node name="LegendLabel" type="Label" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "▲ Pyramid · ◆ Sacred · □ Border · ● Low Grain"
+text = "▲ Pyramid · ◆ Sacred · ~ Port · □ Border · ● Low Grain"
 clip_text = true
 
 [node name="MapLayerBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
