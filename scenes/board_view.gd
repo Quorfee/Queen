@@ -11,11 +11,14 @@ signal nome_hovered(nome_id: StringName)
 signal attack_requested(from_id: StringName, to_id: StringName)
 signal fortify_requested(from_id: StringName, to_id: StringName)
 
+enum MapLayer { FACTIONS = 0, GRANARY = 1, SACRED_RESOURCES = 2 }
+
 const SQRT3 := 1.7320508075688772
 const TAP_SLOP_PX := 14.0
 
 var state: TurnState = null
 var dark_mode: bool = false
+var map_layer: MapLayer = MapLayer.FACTIONS
 var selected_nome_id: StringName = &""
 var _hovered_nome_id: StringName = &""
 var valid_targets: Array[StringName] = []
@@ -66,6 +69,32 @@ func set_state(new_state: TurnState) -> void:
 func set_dark_mode(enabled: bool) -> void:
 	dark_mode = enabled
 	queue_redraw()
+
+func set_map_layer(layer: MapLayer) -> void:
+	map_layer = layer
+	queue_redraw()
+
+static func map_layer_label(layer: MapLayer) -> String:
+	match layer:
+		MapLayer.GRANARY:
+			return "Map: Granary"
+		MapLayer.SACRED_RESOURCES:
+			return "Map: Sacred"
+		_:
+			return "Map: Factions"
+
+static func _resource_code(res_id: StringName) -> String:
+	match res_id:
+		&"gold": return "Au"
+		&"cedar": return "Cd"
+		&"copper": return "Cu"
+		&"incense": return "In"
+		&"myrrh": return "My"
+		&"natron": return "Nt"
+		&"ivory": return "Iv"
+		&"olive": return "Ol"
+		&"turquoise": return "Tq"
+		_: return ""
 
 func set_selection(nome_id: StringName, attack_list: Array[StringName], fortify_list: Array[StringName] = [], is_fortify: bool = false) -> void:
 	selected_nome_id = nome_id
@@ -304,6 +333,16 @@ func _draw() -> void:
 
 		var fill := ThemePalette.faction_fill(nome.owner_id, dark_mode)
 		var txt_col := ThemePalette.faction_text(nome.owner_id, dark_mode)
+		if map_layer == MapLayer.GRANARY:
+			var stressed: bool = (nome.granary <= 25 or nome.farmers < 45)
+			var weight: float = 0.86 if stressed else clampf(1.0 - float(nome.granary) / 140.0, 0.08, 0.52)
+			fill = bg_col.lerp(ink_col, weight)
+			txt_col = bg_col if weight >= 0.48 else ink_col
+		elif map_layer == MapLayer.SACRED_RESOURCES:
+			var special: bool = nome.is_religious_site or nome.supplied_resource != &""
+			var weight: float = 0.78 if nome.is_religious_site else (0.44 if nome.supplied_resource != &"" else 0.07)
+			fill = bg_col.lerp(ink_col, weight)
+			txt_col = bg_col if special and weight >= 0.44 else ink_col
 		draw_colored_polygon(pts, fill)
 
 		# Nile border inner rim (thickened during Akhet inundation)
@@ -351,18 +390,35 @@ func _draw() -> void:
 			var bs := maxf(3.0, r * 0.10)
 			draw_rect(Rect2(b_pos - Vector2(bs, bs) * 0.5, Vector2(bs, bs)), txt_col, false, 1.5)
 
-		# Troop count
-		var troop_font_size := clampi(int(r * 0.50), 11, 24)
-		var troop_str := str(nome.troops)
-		var t_size := font.get_string_size(troop_str, HORIZONTAL_ALIGNMENT_CENTER, -1, troop_font_size)
-		draw_string(font, center + Vector2(-t_size.x * 0.5, t_size.y * 0.25), troop_str, HORIZONTAL_ALIGNMENT_LEFT, -1, troop_font_size, txt_col)
+		# Center primary metric (Troops / Granary / Sacred+Resource code)
+		var main_font_size := clampi(int(r * (0.50 if map_layer == MapLayer.FACTIONS else 0.40)), 10, 24)
+		var main_str := str(nome.troops)
+		var sub_str := ThemePalette.faction_sigil(nome.owner_id)
+		if map_layer == MapLayer.GRANARY:
+			main_str = "G%d" % nome.granary
+			sub_str = "F%d%s" % [nome.farmers, "!" if (nome.granary <= 25 or nome.farmers < 45) else ""]
+		elif map_layer == MapLayer.SACRED_RESOURCES:
+			var r_code := _resource_code(nome.supplied_resource)
+			if nome.is_religious_site and r_code != "":
+				main_str = "R%d" % nome.religious_value
+				sub_str = r_code
+			elif nome.is_religious_site:
+				main_str = "R%d" % nome.religious_value
+				sub_str = "SAC"
+			elif r_code != "":
+				main_str = r_code
+				sub_str = "F%d" % nome.base_fertility
+			else:
+				main_str = "%d" % nome.base_fertility
+				sub_str = ThemePalette.faction_sigil(nome.owner_id)
 
-		# Faction sigil
-		var sigil := ThemePalette.faction_sigil(nome.owner_id)
-		if sigil != "":
-			var sig_size := clampi(int(r * 0.28), 8, 13)
-			var s_dim := font.get_string_size(sigil, HORIZONTAL_ALIGNMENT_CENTER, -1, sig_size)
-			draw_string(font, center + Vector2(-s_dim.x * 0.5, r * 0.56), sigil, HORIZONTAL_ALIGNMENT_LEFT, -1, sig_size, txt_col)
+		var t_size := font.get_string_size(main_str, HORIZONTAL_ALIGNMENT_CENTER, -1, main_font_size)
+		draw_string(font, center + Vector2(-t_size.x * 0.5, t_size.y * 0.25), main_str, HORIZONTAL_ALIGNMENT_LEFT, -1, main_font_size, txt_col)
+
+		if sub_str != "":
+			var sig_size := clampi(int(r * 0.27), 8, 12)
+			var s_dim := font.get_string_size(sub_str, HORIZONTAL_ALIGNMENT_CENTER, -1, sig_size)
+			draw_string(font, center + Vector2(-s_dim.x * 0.5, r * 0.56), sub_str, HORIZONTAL_ALIGNMENT_LEFT, -1, sig_size, txt_col)
 
 		# Abbreviated Nome label
 		if r >= 27.0:

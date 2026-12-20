@@ -127,6 +127,7 @@ static func begin_player_turn(state: TurnState, player_idx: int, seasons: Dictio
 			healthy_granaries += 1
 
 	var pact_bonus: int = _get_pact_replenish_bonus(state, player_idx)
+	var perks := get_player_resource_perks(state, player_idx)
 	var granary_bonus: float = float(healthy_granaries) * 0.35
 	var raw_levies: float = (
 		float(owned.size()) * 0.45
@@ -135,11 +136,13 @@ static func begin_player_turn(state: TurnState, player_idx: int, seasons: Dictio
 		+ float(base_roll) * 0.4
 		+ float(deity.replenish_roll_mod) * 1.15
 		+ float(pact_bonus)
+		+ float(perks["copper_levy_bonus"])
 	) * season_cfg.campaign_levy_mult
 
 	var troops_to_add: int = maxi(2, int(round(raw_levies)))
 	player["reinforcements"] = troops_to_add
-	player["treasury"] = int(player.get("treasury", 0)) + maxi(2, owned.size() + int(religious_sum / 5) + int(healthy_granaries / 3))
+	var base_gold: int = maxi(2, owned.size() + int(religious_sum / 5) + int(healthy_granaries / 3))
+	player["treasury"] = int(player.get("treasury", 0)) + base_gold + int(perks["gold_bonus"])
 
 	# Auto-manage border pacts & tick stealth exposure
 	var pact_report := tick_pacts_for_player(state, player_idx, rng)
@@ -147,6 +150,7 @@ static func begin_player_turn(state: TurnState, player_idx: int, seasons: Dictio
 		"replenished": troops_to_add,
 		"clues": pact_report["clues"],
 		"exposed_pacts": pact_report["exposed"],
+		"resource_perks": perks,
 	}
 
 static func deploy_reinforcements_auto(state: TurnState, player_idx: int, rng: RandomNumberGenerator) -> void:
@@ -195,7 +199,8 @@ static func improve_granary(state: TurnState, player_idx: int, nome_id: StringNa
 		return {"ok": false, "reason": "You do not control %s." % nome.display_name}
 	var player: Dictionary = state.players[player_idx]
 	var deity: DeityData = player["deity"]
-	var cost: int = maxi(5, int(round(12.0 * deity.improvement_cost_mult)))
+	var perks := get_player_resource_perks(state, player_idx)
+	var cost: int = maxi(5, int(round(12.0 * deity.improvement_cost_mult * float(perks["cedar_cost_mult"]))))
 	if int(player.get("treasury", 0)) < cost:
 		return {"ok": false, "reason": "Need %d gold (have %d)." % [cost, int(player.get("treasury", 0))]}
 	player["treasury"] = int(player["treasury"]) - cost
@@ -214,7 +219,8 @@ static func build_monument(state: TurnState, player_idx: int, nome_id: StringNam
 		return {"ok": false, "reason": "Monuments require a sacred religious site."}
 	var player: Dictionary = state.players[player_idx]
 	var deity: DeityData = player["deity"]
-	var cost: int = maxi(12, int(round(24.0 * deity.improvement_cost_mult)))
+	var perks := get_player_resource_perks(state, player_idx)
+	var cost: int = maxi(12, int(round(24.0 * deity.improvement_cost_mult * float(perks["cedar_cost_mult"]))))
 	if int(player.get("treasury", 0)) < cost:
 		return {"ok": false, "reason": "Need %d gold to raise a monument (have %d)." % [cost, int(player.get("treasury", 0))]}
 	player["treasury"] = int(player["treasury"]) - cost
@@ -449,6 +455,11 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 	var season_cfg: SeasonConfig = get_season_config(state.week, seasons)
 	var famines_this_week: Dictionary = {}
 	var total_famines: int = 0
+	var raids_this_week: Array[Dictionary] = []
+
+	var player_unrest_relief: Dictionary = {}
+	for seat in range(state.players.size()):
+		player_unrest_relief[seat] = float(get_player_resource_perks(state, seat)["luxury_unrest_relief"])
 
 	for nome_id in state.nomes:
 		var nome: NomeData = state.nomes[nome_id]
@@ -458,6 +469,7 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 		var owner_idx: int = nome.owner_id
 		var player: Dictionary = state.players[owner_idx]
 		var deity: DeityData = player["deity"]
+		var luxury_calm: float = float(player_unrest_relief.get(owner_idx, 0.0))
 
 		match season_cfg.season:
 			SeasonConfig.Season.AKHET:
@@ -466,7 +478,7 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 					nome.granary = mini(120, nome.granary + int(round(4.0 * season_cfg.nile_fertility_yield_mult)))
 				else:
 					nome.granary = mini(120, nome.granary + 1)
-				nome.unrest = maxf(0.0, nome.unrest - 0.02)
+				nome.unrest = maxf(0.0, nome.unrest - 0.02 - luxury_calm)
 
 			SeasonConfig.Season.PERET:
 				# Growth & farmer recovery tied to granary health
@@ -476,13 +488,15 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 					nome.granary = maxi(0, nome.granary - 2)
 				else:
 					nome.farmers = maxi(0, nome.farmers - 3)
-				nome.unrest = maxf(0.0, nome.unrest - 0.03)
+				nome.unrest = maxf(0.0, nome.unrest - 0.03 - luxury_calm)
 
 			SeasonConfig.Season.SHEMU:
 				# Harvest feeds granaries; armies consume grain during campaign season
 				var harvest: int = int(round((float(nome.farmers) / 100.0) * float(nome.base_fertility) * 0.35))
 				var consumption: int = maxi(1, int(round(float(nome.troops) * 0.35 + 1.5)))
 				nome.granary = clampi(nome.granary + harvest - consumption, 0, 120)
+				if luxury_calm > 0.0:
+					nome.unrest = maxf(0.0, nome.unrest - luxury_calm)
 
 				# Evaluate famine at mid-harvest (week 44) and end-of-year (week 52)
 				if (state.week == 44 or state.week == 52) and (nome.farmers < 42 or nome.granary <= 20):
@@ -495,7 +509,26 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 						nome.farmers = maxi(10, nome.farmers - 8)
 						nome.unrest = clampf(nome.unrest + 0.18, 0.0, 1.0)
 
-	return {"total_famines": total_famines, "famines_by_deity": famines_this_week}
+				# Border nation raids during dry Shemu (weeks 40 & 48) if no active pact protects the frontier
+				if (state.week == 40 or state.week == 48) and nome.border_nation_id != &"" and nome.raid_exposure > 0.0:
+					if not has_active_pact(state, owner_idx, nome.border_nation_id):
+						var raid_prob: float = clampf(nome.raid_exposure * 0.45 * deity.catastrophe_risk_mult, 0.04, 0.35)
+						if rng.randf() < raid_prob:
+							var troop_lost := 0
+							if nome.troops > 1:
+								nome.troops -= 1
+								troop_lost = 1
+							nome.granary = maxi(0, nome.granary - 10)
+							nome.unrest = clampf(nome.unrest + 0.10, 0.0, 1.0)
+							raids_this_week.append({
+								"nome_id": nome.id,
+								"nome_name": nome.display_name,
+								"border_nation": nome.border_nation_id,
+								"owner_id": owner_idx,
+								"troop_lost": troop_lost,
+							})
+
+	return {"total_famines": total_famines, "famines_by_deity": famines_this_week, "raids": raids_this_week}
 
 static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var player: Dictionary = state.players[player_idx]
@@ -690,6 +723,34 @@ static func estimate_attack_odds(
 		"atk_rerolls": int(atk_player.get("rerolls_left", 0)),
 		"advantage_label": label,
 		"fertile_risk": dst.base_fertility >= 12,
+	}
+
+static func has_active_pact(state: TurnState, player_idx: int, border_nation_id: StringName) -> bool:
+	for pact in state.pacts:
+		if pact.faction_id == player_idx and pact.border_nation_id == border_nation_id and not pact.is_exposed:
+			return true
+	return false
+
+static func get_player_resource_perks(state: TurnState, player_idx: int) -> Dictionary:
+	var gold_count := 0
+	var has_cedar := false
+	var has_copper := false
+	var has_luxury := false
+	for nome in get_owned_nomes(state, player_idx):
+		match nome.supplied_resource:
+			&"gold":
+				gold_count += 1
+			&"cedar":
+				has_cedar = true
+			&"copper":
+				has_copper = true
+			&"incense", &"myrrh", &"natron", &"ivory", &"olive", &"turquoise":
+				has_luxury = true
+	return {
+		"gold_bonus": mini(6, gold_count * 3),
+		"cedar_cost_mult": 0.85 if has_cedar else 1.0,
+		"copper_levy_bonus": 1 if has_copper else 0,
+		"luxury_unrest_relief": 0.03 if has_luxury else 0.0,
 	}
 
 static func _get_pact_replenish_bonus(state: TurnState, player_idx: int) -> int:

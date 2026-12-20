@@ -34,9 +34,11 @@ var _intel_tab: int = 0 # 0=Diplomacy, 1=Chronicle & Territory
 var _chronicle_history: Array[String] = []
 var _ai_speed: int = SettingsAdapter.AISpeed.NORMAL
 var _tutorial_seen: bool = false
+var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
+@onready var _root_margin: MarginContainer = $RootMargin
 @onready var _header_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HeaderLabel
 @onready var _stats_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/StatsLabel
 @onready var _tutorial_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow
@@ -51,6 +53,7 @@ var _tutorial_seen: bool = false
 @onready var _content_split: BoxContainer = $RootMargin/MainVBox/ContentSplit
 @onready var _standings_label: Label = $RootMargin/MainVBox/ContentSplit/BoardPane/StandingsLabel
 @onready var _board_view: BoardView = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardView
+@onready var _map_layer_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/MapLayerBtn
 @onready var _ai_speed_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/AISpeedBtn
 @onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/NextFrontBtn
 @onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomInBtn
@@ -98,6 +101,10 @@ var _tutorial_seen: bool = false
 @onready var _save_close_btn: Button = $SaveOverlay/SavePanel/SaveVBox/SaveCloseBtn
 @onready var _codex_overlay: CodexOverlay = $CodexOverlay
 
+@onready var _confirm_menu_overlay: CenterContainer = $ConfirmMenuOverlay
+@onready var _save_and_menu_btn: Button = $ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox/ConfirmMenuButtons/SaveAndMenuBtn
+@onready var _stay_btn: Button = $ConfirmMenuOverlay/ConfirmMenuPanel/ConfirmMenuVBox/ConfirmMenuButtons/StayBtn
+
 var _save_slot_buttons: Array[Button] = []
 
 func _ready() -> void:
@@ -142,7 +149,13 @@ func _ready() -> void:
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
-	_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
+	_menu_btn.pressed.connect(_on_menu_btn_pressed)
+	_save_and_menu_btn.pressed.connect(_on_save_and_return_to_menu)
+	_stay_btn.pressed.connect(func() -> void:
+		_confirm_menu_overlay.visible = false
+		_refresh_ui()
+	)
+	_map_layer_btn.pressed.connect(_on_cycle_map_layer)
 	_ai_speed_btn.pressed.connect(_on_cycle_ai_speed)
 	_next_front_btn.pressed.connect(_on_next_front)
 	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.18))
@@ -185,6 +198,34 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if handle_shortcut_key(ke.keycode):
 				get_viewport().set_input_as_handled()
 
+func handle_back_request() -> void:
+	if _codex_overlay.visible:
+		_codex_overlay.visible = false
+		_refresh_ui()
+		return
+	if _intel_overlay.visible:
+		_intel_overlay.visible = false
+		_refresh_ui()
+		return
+	if _save_overlay.visible:
+		_save_overlay.visible = false
+		_refresh_ui()
+		return
+	if _confirm_menu_overlay.visible:
+		_confirm_menu_overlay.visible = false
+		_refresh_ui()
+		return
+	if _result_overlay.visible:
+		return_to_menu_requested.emit()
+		return
+	if _story_overlay.visible or _handoff_overlay.visible:
+		return
+	if _fortify_mode:
+		_on_toggle_fortify_mode()
+		return
+	_confirm_menu_overlay.visible = true
+	_refresh_ui()
+
 func handle_shortcut_key(keycode: Key) -> bool:
 	if keycode == KEY_ESCAPE:
 		if _codex_overlay.visible:
@@ -197,6 +238,10 @@ func handle_shortcut_key(keycode: Key) -> bool:
 			return true
 		if _save_overlay.visible:
 			_save_overlay.visible = false
+			_refresh_ui()
+			return true
+		if _confirm_menu_overlay.visible:
+			_confirm_menu_overlay.visible = false
 			_refresh_ui()
 			return true
 		if _fortify_mode:
@@ -215,6 +260,9 @@ func handle_shortcut_key(keycode: Key) -> bool:
 		return false
 
 	match keycode:
+		KEY_M:
+			_on_cycle_map_layer()
+			return true
 		KEY_N:
 			_on_next_front()
 			return true
@@ -269,6 +317,7 @@ func is_landscape_layout() -> bool:
 	return size.x > size.y * 1.05
 
 func _update_responsive_layout() -> void:
+	SafeAreaHelper.apply_to_margin(_root_margin, 10)
 	if _content_split == null or _command_panel == null:
 		return
 	var landscape: bool = is_landscape_layout()
@@ -340,6 +389,9 @@ func start_new_match_custom(
 	_intel_overlay.visible = false
 	_save_overlay.visible = false
 	_codex_overlay.visible = false
+	_confirm_menu_overlay.visible = false
+	_map_layer = BoardView.MapLayer.FACTIONS
+	_map_layer_btn.text = BoardView.map_layer_label(_map_layer)
 	_battle_report_label.visible = false
 	_ai_replay_queue.clear()
 	_turn_deploys.clear()
@@ -352,6 +404,7 @@ func start_new_match_custom(
 	var p: Dictionary = state.players[_active_seat]
 	_push_log("%s takes command! +%d levies ready." % [p["name"], int(report["replenished"])])
 	_board_view.set_state(state)
+	_board_view.set_map_layer(_map_layer)
 	_board_view.reset_camera()
 	_check_story_event()
 	_refresh_selection_highlights()
@@ -371,6 +424,9 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_intel_overlay.visible = false
 	_save_overlay.visible = false
 	_codex_overlay.visible = false
+	_confirm_menu_overlay.visible = false
+	_map_layer = BoardView.MapLayer.FACTIONS
+	_map_layer_btn.text = BoardView.map_layer_label(_map_layer)
 	_battle_report_label.visible = false
 	_ai_replay_queue.clear()
 	_turn_deploys.clear()
@@ -381,6 +437,7 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_log_lines.clear()
 	_push_log("Campaign resumed — Year %d, Week %d." % [state.year, state.week])
 	_board_view.set_state(state)
+	_board_view.set_map_layer(_map_layer)
 	_board_view.reset_camera()
 	_refresh_selection_highlights()
 	_refresh_ui()
@@ -420,6 +477,31 @@ func _on_toggle_mute() -> void:
 func _on_toggle_theme() -> void:
 	apply_theme(not dark_mode)
 	_save_preferences()
+
+func _on_menu_btn_pressed() -> void:
+	if _winner_seat >= 0 or state == null:
+		return_to_menu_requested.emit()
+		return
+	_confirm_menu_overlay.visible = true
+	_refresh_ui()
+
+func _on_save_and_return_to_menu() -> void:
+	_confirm_menu_overlay.visible = false
+	if state != null:
+		StorageAdapter.save_slot(0, state)
+	return_to_menu_requested.emit()
+
+func _on_cycle_map_layer() -> void:
+	match _map_layer:
+		BoardView.MapLayer.FACTIONS:
+			_map_layer = BoardView.MapLayer.GRANARY
+		BoardView.MapLayer.GRANARY:
+			_map_layer = BoardView.MapLayer.SACRED_RESOURCES
+		_:
+			_map_layer = BoardView.MapLayer.FACTIONS
+	_board_view.set_map_layer(_map_layer)
+	_map_layer_btn.text = BoardView.map_layer_label(_map_layer)
+	_sfx.play_select()
 
 func _on_cycle_ai_speed() -> void:
 	_ai_speed = (_ai_speed + 1) % 3
@@ -708,6 +790,20 @@ func _on_end_turn() -> void:
 				_push_log("Season turned to %s!" % DeityRegistry.season_name(new_season))
 				prev_season = new_season
 
+			var raids: Array = week_rep.get("raids", [])
+			if not raids.is_empty():
+				_sfx.play_clash()
+				for raid_entry in raids:
+					var raid: Dictionary = raid_entry
+					var loss_txt := ", -1 troop" if int(raid.get("troop_lost", 0)) > 0 else ""
+					_push_log("Frontier raid! %s raiders struck %s (-10 grain%s)." % [
+						String(raid.get("border_nation", &"border")).capitalize(),
+						String(raid.get("nome_name", "Frontier")),
+						loss_txt,
+					])
+					if DisplayServer.get_name() != "headless":
+						_board_view.flash_nome(raid["nome_id"])
+
 			StorageAdapter.save_state(state)
 			StorageAdapter.append_turn_log({
 				"year": state.year,
@@ -900,6 +996,18 @@ func build_intel_summary() -> String:
 				resources.append(r_label)
 	lines.append("Border Resources: " + (", ".join(resources) if not resources.is_empty() else "None yet"))
 
+	var perks := MatchSimulator.get_player_resource_perks(state, _active_seat)
+	var perk_parts: Array[String] = []
+	if int(perks["gold_bonus"]) > 0:
+		perk_parts.append("+%dg/turn (Gold)" % int(perks["gold_bonus"]))
+	if float(perks["cedar_cost_mult"]) < 0.99:
+		perk_parts.append("-15% Build Cost (Cedar)")
+	if int(perks["copper_levy_bonus"]) > 0:
+		perk_parts.append("+%d Levy/turn (Copper)" % int(perks["copper_levy_bonus"]))
+	if float(perks["luxury_unrest_relief"]) > 0.0:
+		perk_parts.append("-3% Unrest/wk (Luxuries)")
+	lines.append("Active Resource Perks: " + (", ".join(perk_parts) if not perk_parts.is_empty() else "None active"))
+
 	var my_pacts: Array[String] = []
 	for pact in state.pacts:
 		if pact.faction_id == _active_seat and not pact.is_exposed:
@@ -912,10 +1020,10 @@ func build_intel_summary() -> String:
 				bonuses.append("+%d Atk" % pact.attack_mod)
 			if pact.defend_mod > 0:
 				bonuses.append("+%d Def" % pact.defend_mod)
-			my_pacts.append("• %s (%s, %d turns, %s, Risk %d%%)" % [
+			my_pacts.append("• %s (%s, %d turns, %s, Risk %d%%, Raid-Safe)" % [
 				String(pact.border_nation_id).capitalize(), kind, pact.turns_active, "/".join(bonuses), risk_pct
 			])
-	lines.append("\nYour Active Pacts:\n" + ("\n".join(my_pacts) if not my_pacts.is_empty() else "• None (select a border Nome to forge one)"))
+	lines.append("\nYour Active Pacts:\n" + ("\n".join(my_pacts) if not my_pacts.is_empty() else "• None (select a border Nome to forge one & deter Shemu raids)"))
 
 	if not state.active_clues.is_empty():
 		var recent: Array = state.active_clues.slice(maxi(0, state.active_clues.size() - 4))
@@ -933,6 +1041,7 @@ func _has_modal_open() -> bool:
 		or _intel_overlay.visible
 		or _save_overlay.visible
 		or _codex_overlay.visible
+		or _confirm_menu_overlay.visible
 	)
 
 func _refresh_selection_highlights() -> void:
@@ -996,7 +1105,12 @@ func _refresh_ui() -> void:
 		if n.is_religious_site:
 			tags.append("Sacred")
 		if n.border_nation_id != &"":
-			tags.append("Border: %s" % String(n.border_nation_id).capitalize())
+			var b_label := "Border: %s" % String(n.border_nation_id).capitalize()
+			if n.owner_id == _active_seat and n.raid_exposure > 0.0:
+				b_label += " (Pact)" if MatchSimulator.has_active_pact(state, _active_seat, n.border_nation_id) else " (Raid Risk)"
+			tags.append(b_label)
+		if n.supplied_resource != &"":
+			tags.append("Resource: %s" % String(n.supplied_resource).capitalize())
 		var tag_str := "" if tags.is_empty() else " [" + ", ".join(tags) + "]"
 		_nome_info_label.text = "%s (%s)%s\nTroops: %d · Farmers: %d · Granary: %d · Fertility: %d · Unrest: %d%%" % [
 			n.display_name, owner_txt, tag_str, n.troops, n.farmers, n.granary, n.base_fertility, int(round(n.unrest * 100.0))

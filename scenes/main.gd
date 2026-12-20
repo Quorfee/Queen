@@ -19,6 +19,7 @@ var _active_game: GameScreen = null
 
 @onready var _bg_rect: ColorRect = $BgRect
 @onready var _menu_layer: Control = $MenuLayer
+@onready var _menu_margin: MarginContainer = $MenuLayer/MenuMargin
 @onready var _emblem: AnimatedEmblem = $MenuLayer/MenuMargin/MenuVBox/HeroRow/AnimatedEmblem
 @onready var _mode_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ModeOption
 @onready var _diff_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/DiffOption
@@ -38,10 +39,14 @@ var _active_game: GameScreen = null
 @onready var _load_overlay: CenterContainer = $LoadOverlay
 @onready var _load_close_btn: Button = $LoadOverlay/LoadPanel/LoadVBox/LoadCloseBtn
 @onready var _codex_overlay: CodexOverlay = $CodexOverlay
+@onready var _confirm_exit_overlay: CenterContainer = $ConfirmExitOverlay
+@onready var _exit_confirm_btn: Button = $ConfirmExitOverlay/ConfirmExitPanel/ConfirmExitVBox/ConfirmExitButtons/ExitConfirmBtn
+@onready var _exit_cancel_btn: Button = $ConfirmExitOverlay/ConfirmExitPanel/ConfirmExitVBox/ConfirmExitButtons/ExitCancelBtn
 
 var _slot_buttons: Array[Button] = []
 
 func _ready() -> void:
+	get_tree().set_auto_accept_quit(false)
 	_deities = DeityRegistry.load_all_deities()
 	_slot_buttons = [
 		$LoadOverlay/LoadPanel/LoadVBox/SlotBtn0,
@@ -54,6 +59,7 @@ func _ready() -> void:
 		_slot_buttons[idx].pressed.connect(func() -> void: _on_load_slot(slot_idx))
 
 	_populate_static_options()
+	resized.connect(_apply_safe_area)
 	_mode_btn.item_selected.connect(_on_mode_changed)
 	_diff_btn.item_selected.connect(_on_diff_changed)
 	_deity_option.item_selected.connect(_on_deity_changed)
@@ -64,12 +70,36 @@ func _ready() -> void:
 	_start_btn.pressed.connect(_on_start_pressed)
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	_load_close_btn.pressed.connect(func() -> void: _load_overlay.visible = false)
+	_exit_confirm_btn.pressed.connect(func() -> void: get_tree().quit())
+	_exit_cancel_btn.pressed.connect(func() -> void: _confirm_exit_overlay.visible = false)
 
 	var prefs := SettingsAdapter.load_settings()
 	dark_mode = bool(prefs["dark_mode"])
 	_apply_theme(dark_mode)
+	_apply_safe_area()
 	_reset_draft()
 	_refresh_continue_btn()
+
+func _apply_safe_area() -> void:
+	SafeAreaHelper.apply_to_margin(_menu_margin, 18)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		handle_back_request()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		get_tree().quit()
+
+func handle_back_request() -> void:
+	if _active_game != null:
+		_active_game.handle_back_request()
+		return
+	if _codex_overlay.visible:
+		_codex_overlay.visible = false
+		return
+	if _load_overlay.visible:
+		_load_overlay.visible = false
+		return
+	_confirm_exit_overlay.visible = not _confirm_exit_overlay.visible
 
 func _populate_static_options() -> void:
 	_mode_btn.clear()
@@ -233,6 +263,7 @@ func _launch_game(loaded_state: TurnState) -> void:
 	_menu_layer.visible = false
 	_load_overlay.visible = false
 	_codex_overlay.visible = false
+	_confirm_exit_overlay.visible = false
 
 	var custom_seed: int = parse_seed_text(_seed_input.text)
 	if loaded_state != null:
