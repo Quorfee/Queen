@@ -33,6 +33,7 @@ var _active_game: GameScreen = null
 @onready var _roster_label: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/RosterLabel
 @onready var _seed_input: LineEdit = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow/SeedInput
 @onready var _codex_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow/CodexBtn
+@onready var _hall_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow/HallBtn
 @onready var _start_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/StartBtn
 @onready var _continue_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/ContinueBtn
 
@@ -42,6 +43,9 @@ var _active_game: GameScreen = null
 @onready var _confirm_exit_overlay: CenterContainer = $ConfirmExitOverlay
 @onready var _exit_confirm_btn: Button = $ConfirmExitOverlay/ConfirmExitPanel/ConfirmExitVBox/ConfirmExitButtons/ExitConfirmBtn
 @onready var _exit_cancel_btn: Button = $ConfirmExitOverlay/ConfirmExitPanel/ConfirmExitVBox/ConfirmExitButtons/ExitCancelBtn
+@onready var _hall_overlay: CenterContainer = $HallOverlay
+@onready var _hall_body: Label = $HallOverlay/HallPanel/HallVBox/HallScroll/HallBody
+@onready var _hall_close_btn: Button = $HallOverlay/HallPanel/HallVBox/HallCloseBtn
 
 var _slot_buttons: Array[Button] = []
 
@@ -67,6 +71,8 @@ func _ready() -> void:
 	_reset_draft_btn.pressed.connect(_reset_draft)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_codex_btn.pressed.connect(func() -> void: _codex_overlay.open(0))
+	_hall_btn.pressed.connect(_on_open_hall)
+	_hall_close_btn.pressed.connect(func() -> void: _hall_overlay.visible = false)
 	_start_btn.pressed.connect(_on_start_pressed)
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	_load_close_btn.pressed.connect(func() -> void: _load_overlay.visible = false)
@@ -80,6 +86,10 @@ func _ready() -> void:
 	_reset_draft()
 	_refresh_continue_btn()
 
+func _on_open_hall() -> void:
+	_hall_body.text = RecordsAdapter.format_hall_summary(RecordsAdapter.load_records())
+	_hall_overlay.visible = true
+
 func _apply_safe_area() -> void:
 	SafeAreaHelper.apply_to_margin(_menu_margin, 18)
 
@@ -92,6 +102,9 @@ func _notification(what: int) -> void:
 func handle_back_request() -> void:
 	if _active_game != null:
 		_active_game.handle_back_request()
+		return
+	if _hall_overlay.visible:
+		_hall_overlay.visible = false
 		return
 	if _codex_overlay.visible:
 		_codex_overlay.visible = false
@@ -264,6 +277,7 @@ func _launch_game(loaded_state: TurnState) -> void:
 	_load_overlay.visible = false
 	_codex_overlay.visible = false
 	_confirm_exit_overlay.visible = false
+	_hall_overlay.visible = false
 
 	var custom_seed: int = parse_seed_text(_seed_input.text)
 	if loaded_state != null:

@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_safe_area_helper()
 	_test_nile_visual_helpers()
 	_test_counter_intel_betrayal_and_revolts()
+	_test_records_adapter()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -461,3 +462,43 @@ func _test_counter_intel_betrayal_and_revolts() -> void:
 		if revolted:
 			break
 	_assert_true(revolted and revolt_nome.unrest < 0.70, "High-unrest Nome (>=85%%) triggers revolt and vents unrest afterward (%.2f)" % revolt_nome.unrest)
+
+func _test_records_adapter() -> void:
+	var rec_path := "user://test_hall_records.json"
+	RecordsAdapter.delete_records(rec_path)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8888
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"isis"),
+		DeityRegistry.instantiate_deity(&"horus"),
+		DeityRegistry.instantiate_deity(&"maat"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+	state.year = 1
+	state.week = 40
+	state.players[0]["monuments"] = 5
+
+	var rec1 := RecordsAdapter.record_match_outcome(state, 0, "monuments", rec_path)
+	_assert_true(
+		int(rec1["matches_played"]) == 1 and int(rec1["human_wins"]) == 1 and int(rec1["fastest_win_weeks"]) == 40 and int(rec1["total_monuments"]) == 5,
+		"RecordsAdapter records human Monumental Works victory accurately"
+	)
+
+	state.year = 1
+	state.week = 26
+	state.players[0]["monuments"] = 2
+	var rec2 := RecordsAdapter.record_match_outcome(state, 1, "hegemony", rec_path)
+	_assert_true(
+		int(rec2["matches_played"]) == 2 and int(rec2["ai_wins"]) == 1 and int(rec2["fastest_win_weeks"]) == 40 and int(rec2["total_monuments"]) == 7,
+		"RecordsAdapter tracks AI defeat without overwriting human fastest_win_weeks"
+	)
+
+	var reloaded := RecordsAdapter.load_records(rec_path)
+	var summary := RecordsAdapter.format_hall_summary(reloaded)
+	_assert_true(
+		summary.contains("Pantheon Crowned: 1 / 12") and summary.contains("★ Ra: 1") and summary.contains("Seed 8888"),
+		"RecordsAdapter.format_hall_summary renders pantheon honors and recent reign seed"
+	)
+	RecordsAdapter.delete_records(rec_path)
