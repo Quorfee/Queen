@@ -41,6 +41,7 @@ var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 @onready var _root_margin: MarginContainer = $RootMargin
 @onready var _header_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HeaderLabel
 @onready var _stats_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/StatsLabel
+@onready var _season_timeline: SeasonTimelineBar = $RootMargin/MainVBox/TopBar/TopVBox/SeasonTimelineBar
 @onready var _tutorial_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow
 @onready var _tutorial_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialLabel
 @onready var _tutorial_skip_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialSkipBtn
@@ -449,6 +450,8 @@ func apply_theme(is_dark: bool) -> void:
 		_bg_rect.color = ThemePalette.bg(dark_mode)
 	if _board_view != null:
 		_board_view.set_dark_mode(dark_mode)
+	if _season_timeline != null:
+		_season_timeline.set_dark_mode(dark_mode)
 	if _theme_btn != null:
 		_theme_btn.text = "Light" if dark_mode else "Dark"
 
@@ -1071,6 +1074,8 @@ func _refresh_ui() -> void:
 		cur_p["name"], deity.display_name, owned_count, int(cur_p.get("treasury", 0)),
 		int(cur_p.get("reinforcements", 0)), int(cur_p.get("monuments", 0)), sacred_count
 	]
+	if _season_timeline != null:
+		_season_timeline.set_calendar(state.year, state.week)
 
 	# Guided first-turn banner
 	if _tutorial_step >= 0 and not _has_modal_open():

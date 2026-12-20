@@ -45,6 +45,7 @@ var _flash_from_id: StringName = &""
 var _flash_nome_id: StringName = &""
 var _flash_timer: float = 0.0
 var _pulse_phase: float = 0.0
+var _flood_phase: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -55,6 +56,9 @@ func _process(delta: float) -> void:
 	var needs_redraw := false
 	if not valid_targets.is_empty() or not fortify_targets.is_empty():
 		_pulse_phase = fmod(_pulse_phase + delta * 3.0, TAU)
+		needs_redraw = true
+	if state != null and DeityRegistry.season_for_week(state.week) == SeasonConfig.Season.AKHET:
+		_flood_phase = fmod(_flood_phase + delta * 1.8, TAU)
 		needs_redraw = true
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
@@ -312,10 +316,28 @@ func _draw() -> void:
 	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
 	var pulse_scale: float = 0.68 + 0.07 * sin(_pulse_phase)
 
-	# 1. Compass / region markers
-	var label_size := clampi(int(r * 0.34), 10, 15)
-	draw_string(font, Vector2(14, 22), "LOWER EGYPT / DELTA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
-	draw_string(font, Vector2(14, size.y - 10), "UPPER EGYPT / NUBIA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
+	# 1. Compass / region & frontier cartographic labels
+	var label_size := clampi(int(r * 0.32), 10, 14)
+	draw_string(font, Vector2(14, 20), "LOWER EGYPT · DELTA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
+	draw_string(font, Vector2(14, size.y - 10), "UPPER EGYPT · NUBIA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
+	if size.x >= 320.0:
+		var side_size := clampi(int(r * 0.25), 9, 12)
+		draw_string(font, Vector2(14, size.y * 0.5), "LIBYA", HORIZONTAL_ALIGNMENT_LEFT, -1, side_size, muted_col)
+		var east_txt := "LEVANT · PUNT"
+		var east_dim := font.get_string_size(east_txt, HORIZONTAL_ALIGNMENT_RIGHT, -1, side_size)
+		draw_string(font, Vector2(size.x - east_dim.x - 14.0, size.y * 0.5), east_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, side_size, muted_col)
+
+	var is_flooded: bool = (season == SeasonConfig.Season.AKHET)
+	if is_flooded:
+		var flood_badge := "AKHET FLOOD · NILE LOCKED"
+		var b_size := clampi(int(r * 0.27), 9, 12)
+		var b_dim := body_font.get_string_size(flood_badge, HORIZONTAL_ALIGNMENT_RIGHT, -1, b_size)
+		var badge_rect := Rect2(size.x - b_dim.x - 24.0, 6.0, b_dim.x + 14.0, b_dim.y + 8.0)
+		draw_rect(badge_rect, ink_col, true)
+		draw_string(body_font, Vector2(badge_rect.position.x + 7.0, badge_rect.position.y + b_dim.y + 1.0), flood_badge, HORIZONTAL_ALIGNMENT_LEFT, -1, b_size, bg_col)
+
+	# 1b. Subtle Nile Valley & Delta under-wash beneath hex tiles
+	_draw_nile_system(r, ink_col, bg_col, is_flooded, true)
 
 	# 2. Draw hex tiles
 	for nome_id in state.nomes:
@@ -327,7 +349,15 @@ func _draw() -> void:
 
 		if BoardGenerator.is_impassable(nome):
 			draw_colored_polygon(pts, ThemePalette.surface(dark_mode))
-			_draw_hatch(center, r * 0.62, muted_col, nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP)
+			if nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP:
+				_draw_papyrus_marsh(center, r * 0.60, muted_col)
+			else:
+				_draw_desert_dunes(center, r * 0.60, muted_col)
+			if r >= 26.0:
+				var blk_lbl := "MARSH" if nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP else "DUNES"
+				var blk_sz := clampi(int(r * 0.20), 7, 10)
+				var blk_dim := body_font.get_string_size(blk_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, blk_sz)
+				draw_string(body_font, center + Vector2(-blk_dim.x * 0.5, r * 0.58), blk_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, blk_sz, muted_col)
 			_draw_polyline_closed(pts, muted_col, 1.4)
 			continue
 
@@ -345,11 +375,12 @@ func _draw() -> void:
 			txt_col = bg_col if special and weight >= 0.44 else ink_col
 		draw_colored_polygon(pts, fill)
 
-		# Nile border inner rim (thickened during Akhet inundation)
+		# Nile border inner rim (thickened & gently pulsing during Akhet inundation)
 		if nome.is_nile_border:
-			var nile_width: float = 3.2 if season == SeasonConfig.Season.AKHET else 1.7
+			var flood_boost: float = 0.6 * sin(_flood_phase) if is_flooded else 0.0
+			var nile_width: float = (3.2 + flood_boost) if is_flooded else 1.7
 			var inner_pts := _hex_polygon(center, r * 0.80)
-			_draw_polyline_closed(inner_pts, txt_col.lerp(fill, 0.45), nile_width)
+			_draw_polyline_closed(inner_pts, txt_col.lerp(fill, 0.36 if is_flooded else 0.48), nile_width)
 
 		# Outer border
 		var border_w: float = 1.9
@@ -366,7 +397,7 @@ func _draw() -> void:
 			var fort_pts := _hex_polygon(center, r * pulse_scale)
 			_draw_polyline_closed(fort_pts, txt_col, 2.3)
 
-		# Landmark glyphs: Stepped Pyramid (Giza/Memphis), Sacred Diamond, or Oasis ripple
+		# Landmark glyphs: Stepped Pyramid (Giza/Memphis), Sacred Diamond, or Oasis Palm
 		if nome.id == &"giza" or nome.id == &"memphis":
 			var p_c := center + Vector2(0, -r * 0.56)
 			var pw := r * 0.22
@@ -382,7 +413,11 @@ func _draw() -> void:
 				d_c + Vector2(0, ds), d_c + Vector2(-ds, 0)
 			]), txt_col)
 		elif nome.terrain == NomeData.Terrain.OASIS:
-			draw_arc(center + Vector2(0, -r * 0.54), r * 0.14, 0.2, PI - 0.2, 10, txt_col, 1.4, true)
+			_draw_oasis_emblem(center + Vector2(0, -r * 0.54), r * 0.17, txt_col)
+
+		# Coastal port wave crest on top-right edge
+		if nome.terrain == NomeData.Terrain.COAST:
+			_draw_port_wave(center + Vector2(r * 0.40, -r * 0.34), r * 0.16, txt_col)
 
 		# Border nation small square marker on bottom-left
 		if nome.border_nation_id != &"":
@@ -431,8 +466,8 @@ func _draw() -> void:
 		if nome.owner_id >= 0 and (nome.granary <= 20 or nome.farmers < 40):
 			draw_circle(center + Vector2(r * 0.42, r * 0.36), maxf(3.0, r * 0.10), txt_col)
 
-	# 3. Nile River spine
-	_draw_nile_hint(r, ink_col, bg_col, season == SeasonConfig.Season.AKHET)
+	# 3. Smoothed Nile River & 3 Delta Channels overlay with Akhet inundation shimmer
+	_draw_nile_system(r, ink_col, bg_col, is_flooded, false)
 
 	# 4. Animated march/attack arrow and heroic expanding shockwave ring
 	if _flash_timer > 0.0 and _hex_centers.has(_flash_nome_id):
@@ -457,19 +492,72 @@ func _draw() -> void:
 		var ring_r: float = r * (0.45 + progress * 0.95)
 		draw_arc(dst_pt, ring_r, 0.0, TAU, 32, ring_col, 3.2, true)
 
-func _draw_nile_hint(r: float, ink_col: Color, bg_col: Color, flooded: bool) -> void:
-	var spine: Array[StringName] = [
-		&"mendes", &"busiris", &"athribis", &"memphis", &"herakleopolis",
-		&"cynopolis", &"akhetaten", &"abydos", &"dendera", &"thebes", &"kom_ombo", &"philae"
-	]
+static func smooth_polyline(pts: PackedVector2Array, subdivisions: int = 2) -> PackedVector2Array:
+	if pts.size() < 3 or subdivisions <= 0:
+		return pts
+	var cur := pts
+	for _step in range(subdivisions):
+		var nxt := PackedVector2Array()
+		nxt.append(cur[0])
+		for i in range(cur.size() - 1):
+			var a: Vector2 = cur[i]
+			var b: Vector2 = cur[i + 1]
+			nxt.append(a.lerp(b, 0.25))
+			nxt.append(a.lerp(b, 0.75))
+		nxt.append(cur[cur.size() - 1])
+		cur = nxt
+	return cur
+
+func _collect_path(ids: Array[StringName]) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	for id in spine:
+	for id in ids:
 		if _hex_centers.has(id):
 			pts.append(_hex_centers[id])
-	if pts.size() >= 2:
-		var river_col := ink_col.lerp(bg_col, 0.55)
-		river_col.a = 0.48 if flooded else 0.24
-		draw_polyline(pts, river_col, maxf(2.5, r * (0.14 if flooded else 0.08)), true)
+	return smooth_polyline(pts, 2)
+
+func _draw_nile_system(r: float, ink_col: Color, bg_col: Color, flooded: bool, is_underlayer: bool) -> void:
+	var main_spine: Array[StringName] = [
+		&"philae", &"kom_ombo", &"thebes", &"dendera", &"abydos",
+		&"akhetaten", &"cynopolis", &"herakleopolis", &"memphis", &"athribis"
+	]
+	var delta_west: Array[StringName] = [&"athribis", &"sais", &"buto", &"canopus"]
+	var delta_mid: Array[StringName] = [&"athribis", &"busiris", &"mendes"]
+	var delta_east: Array[StringName] = [&"athribis", &"heliopolis", &"bubastis", &"tanis"]
+
+	var branches: Array[Dictionary] = [
+		{"pts": _collect_path(main_spine), "scale": 1.0},
+		{"pts": _collect_path(delta_west), "scale": 0.68},
+		{"pts": _collect_path(delta_mid), "scale": 0.72},
+		{"pts": _collect_path(delta_east), "scale": 0.68},
+	]
+
+	var shimmer: float = 0.08 * sin(_flood_phase) if flooded else 0.0
+	for br in branches:
+		var pts: PackedVector2Array = br["pts"]
+		if pts.size() < 2:
+			continue
+		var s: float = float(br["scale"])
+		if is_underlayer:
+			var wash_col := ink_col.lerp(bg_col, 0.72)
+			wash_col.a = (0.34 + shimmer) if flooded else 0.20
+			draw_polyline(pts, wash_col, maxf(6.0, r * (0.46 if flooded else 0.30) * s), true)
+		else:
+			var bank_col := ink_col
+			bank_col.a = (0.36 + shimmer * 0.5) if flooded else 0.22
+			var core_col := bg_col.lerp(ink_col, 0.25)
+			core_col.a = (0.50 + shimmer) if flooded else 0.28
+			var outer_w: float = maxf(3.2, r * (0.17 if flooded else 0.11) * s)
+			var inner_w: float = maxf(1.6, outer_w * 0.52)
+			draw_polyline(pts, bank_col, outer_w, true)
+			draw_polyline(pts, core_col, inner_w, true)
+
+			# Subtle flood crest ripples along the main Nile channel during Akhet
+			if flooded and s >= 0.95:
+				var ripple_col := bg_col
+				ripple_col.a = 0.38 + 0.16 * sin(_flood_phase)
+				for idx in range(2, pts.size() - 2, 4):
+					var p: Vector2 = pts[idx]
+					draw_arc(p, r * (0.14 + 0.04 * sin(_flood_phase + float(idx))), 0.2, PI - 0.2, 8, ripple_col, 1.3, true)
 
 func _hex_polygon(center: Vector2, radius: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -484,10 +572,45 @@ func _draw_polyline_closed(pts: PackedVector2Array, col: Color, width: float) ->
 		closed.append(pts[0])
 	draw_polyline(closed, col, width, true)
 
-func _draw_hatch(center: Vector2, half: float, col: Color, is_swamp: bool) -> void:
-	for i in range(-2, 3):
-		var offset: float = float(i) * (half * 0.38)
-		if is_swamp:
-			draw_line(center + Vector2(-half * 0.7, offset), center + Vector2(half * 0.7, offset), col, 1.3, true)
-		else:
-			draw_line(center + Vector2(offset - half * 0.4, -half * 0.45), center + Vector2(offset + half * 0.4, half * 0.45), col, 1.3, true)
+func _draw_desert_dunes(center: Vector2, half: float, col: Color) -> void:
+	# Three layered crescent sand dune ridges
+	for row in range(-1, 2):
+		var y_off: float = float(row) * (half * 0.44) - half * 0.08
+		var ridge := PackedVector2Array([
+			center + Vector2(-half * 0.78, y_off + half * 0.14),
+			center + Vector2(-half * 0.28, y_off - half * 0.16),
+			center + Vector2(half * 0.18, y_off + half * 0.12),
+			center + Vector2(half * 0.72, y_off - half * 0.12),
+		])
+		draw_polyline(smooth_polyline(ridge, 1), col, 1.5, true)
+
+func _draw_papyrus_marsh(center: Vector2, half: float, col: Color) -> void:
+	# Water ripples at base + 3 papyrus stalks with fanned umbel crowns
+	draw_line(center + Vector2(-half * 0.70, half * 0.24), center + Vector2(half * 0.70, half * 0.24), col, 1.3, true)
+	draw_line(center + Vector2(-half * 0.48, half * 0.40), center + Vector2(half * 0.48, half * 0.40), col, 1.1, true)
+	for x_mul in [-0.36, 0.0, 0.36]:
+		var sx: float = center.x + half * x_mul
+		var top_y: float = center.y - half * (0.38 if absf(x_mul) < 0.1 else 0.24)
+		var bot_y: float = center.y + half * 0.22
+		draw_line(Vector2(sx, bot_y), Vector2(sx, top_y), col, 1.4, true)
+		draw_line(Vector2(sx, top_y), Vector2(sx - half * 0.14, top_y - half * 0.14), col, 1.2, true)
+		draw_line(Vector2(sx, top_y), Vector2(sx, top_y - half * 0.18), col, 1.2, true)
+		draw_line(Vector2(sx, top_y), Vector2(sx + half * 0.14, top_y - half * 0.14), col, 1.2, true)
+
+func _draw_oasis_emblem(pos: Vector2, sz: float, col: Color) -> void:
+	# Spring basin arc + crossed desert palm fronds
+	draw_arc(pos + Vector2(0.0, sz * 0.35), sz * 0.72, 0.15, PI - 0.15, 10, col, 1.3, true)
+	draw_line(pos + Vector2(0.0, sz * 0.30), pos + Vector2(0.0, -sz * 0.40), col, 1.4, true)
+	draw_line(pos + Vector2(0.0, -sz * 0.35), pos + Vector2(-sz * 0.60, -sz * 0.65), col, 1.2, true)
+	draw_line(pos + Vector2(0.0, -sz * 0.35), pos + Vector2(sz * 0.60, -sz * 0.65), col, 1.2, true)
+
+func _draw_port_wave(pos: Vector2, sz: float, col: Color) -> void:
+	# Compact two-crest maritime wave for Mediterranean / Red Sea ports
+	var wave := PackedVector2Array([
+		pos + Vector2(-sz * 0.85, 0.0),
+		pos + Vector2(-sz * 0.42, -sz * 0.45),
+		pos + Vector2(0.0, 0.0),
+		pos + Vector2(sz * 0.42, -sz * 0.45),
+		pos + Vector2(sz * 0.85, 0.0),
+	])
+	draw_polyline(wave, col, 1.4, true)

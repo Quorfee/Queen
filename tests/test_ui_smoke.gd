@@ -95,14 +95,28 @@ func _initialize() -> void:
 		_fail("Landscape viewport should use horizontal BoxContainer layout")
 		return
 
-	# Verify Theme, Mute, AI Speed cycle, Keyboard I/Esc for Intel/Chronicle, Save Slot 1, and Turn advance
+	# Verify Theme, Mute, AI Speed cycle, SeasonTimelineBar sync, Keyboard I/Esc for Intel/Chronicle, Save Slot 1, and Turn advance
 	game.apply_theme(false)
 	game.apply_theme(true)
+	if game._season_timeline == null or not game._season_timeline.dark_mode or game._season_timeline.current_week != game.state.week:
+		_fail("SeasonTimelineBar did not sync theme or current week")
+		return
 	game._on_toggle_mute()
 	game._on_cycle_ai_speed()
 	if game._ai_speed != SettingsAdapter.AISpeed.FAST:
 		_fail("AI Speed cycle did not advance from NORMAL to FAST")
 		return
+
+	# Exercise Akhet flood badge / Nile shimmer draw path safely
+	var saved_week: int = game.state.week
+	game.state.week = 5
+	game._refresh_ui()
+	await process_frame
+	if game._season_timeline.current_week != 5:
+		_fail("SeasonTimelineBar did not reflect Akhet week update")
+		return
+	game.state.week = saved_week
+	game._refresh_ui()
 
 	game.handle_shortcut_key(KEY_I)
 	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
