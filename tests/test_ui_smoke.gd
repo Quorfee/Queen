@@ -62,8 +62,8 @@ func _initialize() -> void:
 		_fail("GameScreen failed to initialize with custom deterministic seed")
 		return
 
-	if not game._story_overlay.visible:
-		_fail("Expected Story Mode Coronation overlay on new Story match")
+	if not game._story_overlay.visible or not game._story_title.text.begins_with("Decree 1/14 — "):
+		_fail("Expected Story Mode Coronation overlay with Decree 1/14 progress title")
 		return
 	game._resolve_story_choice(1)
 	await process_frame
@@ -141,8 +141,8 @@ func _initialize() -> void:
 	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
 		_fail("Keyboard I did not open Diplomacy & Intel drawer")
 		return
-	if not game._intel_body.text.contains("Active Resource Perks:"):
-		_fail("Diplomacy & Intel drawer missing Active Resource Perks readout")
+	if not game._intel_body.text.contains("Active Resource Perks:") or not game._intel_body.text.contains("Story Campaign: 1/14"):
+		_fail("Diplomacy & Intel drawer missing Active Resource Perks or Story Campaign progress readout")
 		return
 	game.state.players[0]["treasury"] = 40
 	var pact_forged := MatchSimulator.forge_border_pact(game.state, 0, &"libya", false, game._rng)
