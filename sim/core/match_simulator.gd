@@ -6,6 +6,8 @@ extends RefCounted
 ## Drives both the interactive game UI and the headless 500-game balance bench.
 
 const HEGEMONY_RATIO := 0.55 # 24 of 42 playable Nomes achieves unification
+const MONUMENT_VICTORY_COUNT := 5
+const MONUMENT_VICTORY_SACRED_SITES := 4
 const MAX_ATTACKS_PER_TURN := 5
 
 static func create_match_state(
@@ -546,7 +548,14 @@ static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, 
 
 	return {"actions": actions}
 
-static func check_winner(state: TurnState) -> int:
+static func count_owned_sacred_sites(state: TurnState, player_idx: int) -> int:
+	var count := 0
+	for nome in get_owned_nomes(state, player_idx):
+		if nome.is_religious_site:
+			count += 1
+	return count
+
+static func get_victory_info(state: TurnState) -> Dictionary:
 	var playable_count: int = BoardGenerator.get_playable_ids(state.nomes).size()
 	var hegemony_target: int = int(ceil(float(playable_count) * HEGEMONY_RATIO))
 	var alive_seats: Array[int] = []
@@ -554,13 +563,19 @@ static func check_winner(state: TurnState) -> int:
 	for seat in range(state.players.size()):
 		var count: int = get_owned_nomes(state, seat).size()
 		if count >= hegemony_target:
-			return seat
+			return {"winner_seat": seat, "reason": "hegemony"}
+		var monuments: int = int(state.players[seat].get("monuments", 0))
+		if monuments >= MONUMENT_VICTORY_COUNT and count_owned_sacred_sites(state, seat) >= MONUMENT_VICTORY_SACRED_SITES:
+			return {"winner_seat": seat, "reason": "monuments"}
 		if count > 0:
 			alive_seats.append(seat)
 
 	if alive_seats.size() == 1:
-		return alive_seats[0]
-	return -1
+		return {"winner_seat": alive_seats[0], "reason": "elimination"}
+	return {"winner_seat": -1, "reason": "none"}
+
+static func check_winner(state: TurnState) -> int:
+	return int(get_victory_info(state)["winner_seat"])
 
 static func simulate_full_match(state: TurnState, seasons: Dictionary, rng: RandomNumberGenerator, max_weeks: int = 312) -> Dictionary:
 	var total_famines: int = 0

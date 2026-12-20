@@ -15,13 +15,24 @@ func _initialize() -> void:
 	root.add_child(main_node)
 	await process_frame
 
-	# 1. Verify Story Mode launch, Coronation decree, Portrait/Landscape switch, and turn advance
+	# 0. Verify Royal Codex opens and cycles all 3 tabs (Rules, Seasons, 12 Deities)
+	main_node._codex_overlay.open(0)
+	main_node._codex_overlay.show_tab(1)
+	main_node._codex_overlay.show_tab(2)
+	if not main_node._codex_overlay._body_label.text.contains("Bastet"):
+		_fail("Codex 12 Deities tab missing expected deity entries")
+		return
+	main_node._codex_overlay.visible = false
+
+	# 1. Verify Custom Seed + Story Mode launch, Coronation decree, Guided Tutorial, Portrait/Landscape, and Save Slot
+	main_node._seed_input.text = "hatshepsut"
+	var expected_seed: int = MainMenu.parse_seed_text("hatshepsut")
 	main_node._on_start_pressed()
 	await process_frame
 
 	var game: GameScreen = main_node._active_game
-	if game == null or game.state == null:
-		_fail("GameScreen failed to initialize match state")
+	if game == null or game.state == null or game.state.rng_seed != expected_seed:
+		_fail("GameScreen failed to initialize with custom deterministic seed")
 		return
 
 	if not game._story_overlay.visible:
@@ -33,6 +44,21 @@ func _initialize() -> void:
 		_fail("Story overlay did not dismiss after choosing decree")
 		return
 
+	# Verify guided first-turn tutorial advances on selecting owned Nome -> deploying
+	if game._tutorial_step != 0 or not game._tutorial_row.visible:
+		_fail("Expected Guided Tutorial Step 0 after Coronation")
+		return
+	var owned_nomes := MatchSimulator.get_owned_nomes(game.state, 0)
+	game._on_nome_selected(owned_nomes[0].id)
+	if game._tutorial_step != 1:
+		_fail("Tutorial did not advance to Step 1 after selecting owned Nome")
+		return
+	game._deploy_to_selected(1)
+	if game._tutorial_step != 2:
+		_fail("Tutorial did not advance to Step 2 after deploying levies")
+		return
+
+	# Verify Portrait vs Landscape responsive switch
 	game.size = Vector2(1080, 1920)
 	game._update_responsive_layout()
 	if game.is_landscape_layout() or not game._content_split.vertical:
@@ -45,6 +71,7 @@ func _initialize() -> void:
 		_fail("Landscape viewport should use horizontal BoxContainer layout")
 		return
 
+	# Verify Theme, Mute, Intel Drawer, Save Slot 1 modal, Commit, Fortify, and Turn advance
 	game.apply_theme(false)
 	game.apply_theme(true)
 	game._on_toggle_mute()
@@ -53,6 +80,16 @@ func _initialize() -> void:
 		_fail("Diplomacy & Intel drawer failed to open or render summary")
 		return
 	game._on_toggle_intel()
+
+	game._on_save_pressed()
+	if not game._save_overlay.visible:
+		_fail("Save Slot modal failed to open")
+		return
+	game._on_save_to_slot(1)
+	if not StorageAdapter.has_slot(1):
+		_fail("Failed to save campaign to Slot 1")
+		return
+
 	game._on_cycle_commit_mode()
 	game._on_toggle_fortify_mode()
 
@@ -60,16 +97,16 @@ func _initialize() -> void:
 	game._on_end_turn()
 	await process_frame
 
-	if game.state.week == start_week:
-		_fail("End Turn did not advance week in 1P Story Mode")
+	if game.state.week == start_week or game._tutorial_step != -1:
+		_fail("End Turn did not advance week or complete first-turn tutorial")
 		return
 
 	# 2. Verify 2-Player Hotseat sequential deity draft & Pass-the-Throne handoff
 	main_node._on_return_to_menu()
 	await process_frame
-	main_node._on_mode_changed(1) # 2P Hotseat (+2 AI)
-	main_node._on_lock_draft_pressed() # Seat I drafts Ra
-	main_node._on_lock_draft_pressed() # Seat II drafts Amun (unique!)
+	main_node._on_mode_changed(1)
+	main_node._on_lock_draft_pressed()
+	main_node._on_lock_draft_pressed()
 	if main_node._drafted_deities.size() != 2 or main_node._drafted_deities[0] == main_node._drafted_deities[1]:
 		_fail("2P Hotseat draft did not lock 2 distinct deities")
 		return
@@ -92,6 +129,7 @@ func _initialize() -> void:
 		_fail("Pass-the-Throne overlay did not dismiss on Take Command")
 		return
 
-	StorageAdapter.delete_save()
-	print("PASS: Story Mode, Portrait/Landscape, SoundFX mute, and 2P Hotseat Draft + Handoff verified!")
+	StorageAdapter.delete_slot(0)
+	StorageAdapter.delete_slot(1)
+	print("PASS: Codex, Custom Seed, Guided Tutorial, Save Slots, Portrait/Landscape, SoundFX, and 2P Hotseat verified!")
 	quit(0)

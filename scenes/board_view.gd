@@ -259,7 +259,8 @@ func _draw() -> void:
 
 	_compute_layout()
 	var r: float = _hex_radius * _zoom
-	var font := ThemeDB.fallback_font
+	var font := ThemePalette.display_font()
+	var body_font := ThemePalette.body_font()
 	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
 	var pulse_scale: float = 0.68 + 0.07 * sin(_pulse_phase)
 
@@ -348,8 +349,8 @@ func _draw() -> void:
 		if r >= 27.0:
 			var nm_size := clampi(int(r * 0.23), 7, 11)
 			var short_name := nome.display_name.left(8)
-			var n_dim := font.get_string_size(short_name, HORIZONTAL_ALIGNMENT_CENTER, -1, nm_size)
-			draw_string(font, center + Vector2(-n_dim.x * 0.5, -r * 0.28), short_name, HORIZONTAL_ALIGNMENT_LEFT, -1, nm_size, txt_col)
+			var n_dim := body_font.get_string_size(short_name, HORIZONTAL_ALIGNMENT_CENTER, -1, nm_size)
+			draw_string(body_font, center + Vector2(-n_dim.x * 0.5, -r * 0.28), short_name, HORIZONTAL_ALIGNMENT_LEFT, -1, nm_size, txt_col)
 
 		# Low-granary / famine warning dot on bottom-right
 		if nome.owner_id >= 0 and (nome.granary <= 20 or nome.farmers < 40):

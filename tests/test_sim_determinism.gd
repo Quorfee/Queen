@@ -15,10 +15,12 @@ func _initialize() -> void:
 	_test_board_topology()
 	_test_akhet_inundation_lock()
 	_test_fortify_and_monuments()
+	_test_monumental_victory()
 	_test_story_director()
 	_test_google_play_adapter_offline()
 	_test_determinism()
 	_test_storage_roundtrip()
+	_test_bundled_fonts()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -121,6 +123,22 @@ func _test_fortify_and_monuments() -> void:
 	var mon := MatchSimulator.build_monument(state, 0, &"memphis")
 	_assert_true(mon["ok"] and int(state.players[0]["monuments"]) == 1, "Monumental Work builds on sacred religious site")
 
+func _test_monumental_victory() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 414
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"amun"),
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"seth"),
+		DeityRegistry.instantiate_deity(&"osiris"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+	for sacred_id in [&"memphis", &"giza", &"heliopolis", &"thebes"]:
+		state.nomes[sacred_id].owner_id = 0
+	state.players[0]["monuments"] = MatchSimulator.MONUMENT_VICTORY_COUNT
+	var v_info := MatchSimulator.get_victory_info(state)
+	_assert_true(int(v_info["winner_seat"]) == 0 and String(v_info["reason"]) == "monuments", "5 Monuments + 4 Sacred Sites triggers Monumental Works victory")
+
 func _test_story_director() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 505
@@ -137,6 +155,14 @@ func _test_story_director() -> void:
 	var gold_before: int = int(state.players[0]["treasury"])
 	StoryDirector.apply_choice(state, "granaries")
 	_assert_true(int(state.players[0]["treasury"]) == gold_before + 20, "StoryDirector decree choice applies treasury & granary bonus")
+
+	state.nomes[&"memphis"].owner_id = 0
+	var memphis_ev := StoryDirector.evaluate_pending_event(state, [&"coronation"])
+	_assert_true(not memphis_ev.is_empty() and memphis_ev["id"] == &"memphis_apex", "StoryDirector triggers Memphis Delta decree when holding Memphis")
+
+	state.players[0]["famines"] = 1
+	var famine_ev := StoryDirector.evaluate_pending_event(state, [&"coronation", &"memphis_apex", &"punt_expedition", &"karnak_obelisks", &"nubian_gold"])
+	_assert_true(not famine_ev.is_empty() and famine_ev["id"] == &"lean_shemu", "StoryDirector triggers Lean Shemu decree after first famine")
 
 func _test_google_play_adapter_offline() -> void:
 	var adapter := GooglePlayStoreAdapter.new()
@@ -178,9 +204,15 @@ func _test_storage_roundtrip() -> void:
 		DeityRegistry.instantiate_deity(&"bastet"),
 	]
 	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.HARD, true)
-	var test_path := "user://test_roundtrip.tres"
-	var err := StorageAdapter.save_state(state, test_path)
-	_assert_true(err == OK, "StorageAdapter saved TurnState to user://")
-	var loaded := StorageAdapter.load_state(test_path)
-	_assert_true(loaded != null and loaded.rng_seed == 909 and loaded.is_story_mode and loaded.nomes.size() == 48, "StorageAdapter loaded TurnState with intact fields")
-	StorageAdapter.delete_save(test_path)
+	var err := StorageAdapter.save_slot(2, state)
+	_assert_true(err == OK, "StorageAdapter saved TurnState to Slot 2")
+	var slots := StorageAdapter.list_save_slots()
+	_assert_true(slots.size() == 4 and bool(slots[2]["exists"]) and String(slots[2]["summary"]).contains("Story"), "StorageAdapter.list_save_slots reports Slot 2 metadata")
+	var loaded := StorageAdapter.load_slot(2)
+	_assert_true(loaded != null and loaded.rng_seed == 909 and loaded.is_story_mode and loaded.nomes.size() == 48, "StorageAdapter loaded Slot 2 TurnState with intact fields")
+	StorageAdapter.delete_slot(2)
+
+func _test_bundled_fonts() -> void:
+	var d_font := ThemePalette.display_font()
+	var b_font := ThemePalette.body_font()
+	_assert_true(d_font is FontVariation and b_font is FontVariation, "Bundled Cinzel and Inter FontVariations load cleanly")

@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
 [ext_resource type="Texture2D" path="res://branding/banners/queen-of-the-nile-by-quorfee/queen-of-the-nile-by-quorfee-banner-icon-left.png" id="2_banner"]
+[ext_resource type="Script" path="res://ui/animated_emblem.gd" id="3_emblem"]
+[ext_resource type="PackedScene" path="res://ui/codex_overlay.tscn" id="4_codex"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -32,18 +34,29 @@ grow_vertical = 2
 [node name="MenuMargin" type="MarginContainer" parent="MenuLayer"]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
 
 [node name="MenuVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
-[node name="BannerRect" type="TextureRect" parent="MenuLayer/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(460, 140)
+[node name="HeroRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
 layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="AnimatedEmblem" type="Control" parent="MenuLayer/MenuMargin/MenuVBox/HeroRow"]
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+script = ExtResource("3_emblem")
+
+[node name="BannerRect" type="TextureRect" parent="MenuLayer/MenuMargin/MenuVBox/HeroRow"]
+custom_minimum_size = Vector2(340, 112)
+layout_mode = 2
+size_flags_horizontal = 3
 texture = ExtResource("2_banner")
 expand_mode = 1
 stretch_mode = 5
@@ -75,7 +88,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="ThemeBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
-custom_minimum_size = Vector2(88, 44)
+custom_minimum_size = Vector2(82, 44)
 layout_mode = 2
 text = "Light"
 
@@ -120,6 +133,21 @@ layout_mode = 2
 text = "Roster: I Ra · II AI · III AI · IV AI"
 autowrap_mode = 2
 
+[node name="SeedRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SeedInput" type="LineEdit" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Map Seed (blank = random)"
+
+[node name="CodexBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
+custom_minimum_size = Vector2(130, 42)
+layout_mode = 2
+text = "Codex / Rules"
+
 [node name="ButtonsRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
@@ -134,4 +162,54 @@ text = "Begin Reign"
 custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Continue Saved Campaign"
+text = "Load Campaign"
+
+[node name="LoadOverlay" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LoadPanel" type="PanelContainer" parent="LoadOverlay"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+
+[node name="LoadVBox" type="VBoxContainer" parent="LoadOverlay/LoadPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LoadTitle" type="Label" parent="LoadOverlay/LoadPanel/LoadVBox"]
+layout_mode = 2
+text = "Load Saved Campaign"
+horizontal_alignment = 1
+
+[node name="SlotBtn0" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Autosave: Empty"
+
+[node name="SlotBtn1" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Slot 1: Empty"
+
+[node name="SlotBtn2" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Slot 2: Empty"
+
+[node name="SlotBtn3" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Slot 3: Empty"
+
+[node name="LoadCloseBtn" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Cancel"
+
+[node name="CodexOverlay" parent="." instance=ExtResource("4_codex")]
+layout_mode = 1

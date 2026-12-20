@@ -3,22 +3,23 @@ class_name MainMenu
 extends Control
 
 ## Entry scene for Queen of the Nile:
-## Official two-tone branding lockup, 1-4 Human Hotseat & Story Mode selector,
-## sequential turn-order Patron Deity draft, Light/Dark toggle, and save resume.
+## Animated two-tone emblem, Quorfee branding lockup, 1-4 Human Hotseat & Story Mode,
+## sequential turn-order Patron Deity draft, custom map seed, Royal Codex, and 4-slot save loader.
 
 const GAME_SCENE := preload("res://scenes/game_screen.tscn")
 
 var dark_mode: bool = true
 var _deities: Dictionary = {}
-var _human_count: int = 1 # 1 = Story Mode vs 3 AI; 2..4 = Hotseat pass-and-play
+var _human_count: int = 1
 var _selected_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE
-var _drafted_deities: Array[StringName] = [] # Locked-in deities for seats 0.._human_count-1
+var _drafted_deities: Array[StringName] = []
 var _available_deities: Array[StringName] = []
 var _preview_deity_id: StringName = &"ra"
 var _active_game: GameScreen = null
 
 @onready var _bg_rect: ColorRect = $BgRect
 @onready var _menu_layer: Control = $MenuLayer
+@onready var _emblem: AnimatedEmblem = $MenuLayer/MenuMargin/MenuVBox/HeroRow/AnimatedEmblem
 @onready var _mode_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ModeOption
 @onready var _diff_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/DiffOption
 @onready var _theme_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ThemeBtn
@@ -29,11 +30,29 @@ var _active_game: GameScreen = null
 @onready var _deity_lore: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DeityLoreLabel
 @onready var _deity_stats: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DeityStatsLabel
 @onready var _roster_label: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/RosterLabel
+@onready var _seed_input: LineEdit = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow/SeedInput
+@onready var _codex_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow/CodexBtn
 @onready var _start_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/StartBtn
 @onready var _continue_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/ContinueBtn
 
+@onready var _load_overlay: CenterContainer = $LoadOverlay
+@onready var _load_close_btn: Button = $LoadOverlay/LoadPanel/LoadVBox/LoadCloseBtn
+@onready var _codex_overlay: CodexOverlay = $CodexOverlay
+
+var _slot_buttons: Array[Button] = []
+
 func _ready() -> void:
 	_deities = DeityRegistry.load_all_deities()
+	_slot_buttons = [
+		$LoadOverlay/LoadPanel/LoadVBox/SlotBtn0,
+		$LoadOverlay/LoadPanel/LoadVBox/SlotBtn1,
+		$LoadOverlay/LoadPanel/LoadVBox/SlotBtn2,
+		$LoadOverlay/LoadPanel/LoadVBox/SlotBtn3,
+	]
+	for idx in range(_slot_buttons.size()):
+		var slot_idx := idx
+		_slot_buttons[idx].pressed.connect(func() -> void: _on_load_slot(slot_idx))
+
 	_populate_static_options()
 	_mode_btn.item_selected.connect(_on_mode_changed)
 	_diff_btn.item_selected.connect(_on_diff_changed)
@@ -41,8 +60,10 @@ func _ready() -> void:
 	_lock_draft_btn.pressed.connect(_on_lock_draft_pressed)
 	_reset_draft_btn.pressed.connect(_reset_draft)
 	_theme_btn.pressed.connect(_on_toggle_theme)
+	_codex_btn.pressed.connect(func() -> void: _codex_overlay.open(0))
 	_start_btn.pressed.connect(_on_start_pressed)
 	_continue_btn.pressed.connect(_on_continue_pressed)
+	_load_close_btn.pressed.connect(func() -> void: _load_overlay.visible = false)
 
 	_apply_theme(dark_mode)
 	_reset_draft()
@@ -129,6 +150,8 @@ func _apply_theme(is_dark: bool) -> void:
 	theme = ThemePalette.build_theme(dark_mode)
 	_bg_rect.color = ThemePalette.bg(dark_mode)
 	_theme_btn.text = "Light" if dark_mode else "Dark"
+	if _emblem != null:
+		_emblem.set_dark_mode(dark_mode)
 
 func _on_toggle_theme() -> void:
 	_apply_theme(not dark_mode)
@@ -164,13 +187,32 @@ func _refresh_deity_preview() -> void:
 	]
 
 func _refresh_continue_btn() -> void:
-	_continue_btn.disabled = not StorageAdapter.has_save()
+	_continue_btn.disabled = not StorageAdapter.has_any_save()
+
+static func parse_seed_text(raw: String) -> int:
+	var trimmed := raw.strip_edges()
+	if trimmed.is_empty():
+		return 0
+	if trimmed.is_valid_int():
+		var val := trimmed.to_int()
+		return val if val != 0 else 1
+	var h: int = abs(trimmed.hash())
+	return h if h != 0 else 1
 
 func _on_start_pressed() -> void:
 	_launch_game(null)
 
 func _on_continue_pressed() -> void:
-	var loaded := StorageAdapter.load_state()
+	var slots := StorageAdapter.list_save_slots()
+	for i in range(mini(slots.size(), _slot_buttons.size())):
+		var info: Dictionary = slots[i]
+		_slot_buttons[i].text = "%s — %s" % [info["label"], info["summary"]]
+		_slot_buttons[i].disabled = not bool(info["exists"])
+	_load_overlay.visible = true
+
+func _on_load_slot(slot_idx: int) -> void:
+	var loaded := StorageAdapter.load_slot(slot_idx)
+	_load_overlay.visible = false
 	if loaded != null:
 		_launch_game(loaded)
 	else:
@@ -184,16 +226,19 @@ func _launch_game(loaded_state: TurnState) -> void:
 	_active_game.return_to_menu_requested.connect(_on_return_to_menu)
 	add_child(_active_game)
 	_menu_layer.visible = false
+	_load_overlay.visible = false
+	_codex_overlay.visible = false
 
+	var custom_seed: int = parse_seed_text(_seed_input.text)
 	if loaded_state != null:
 		_active_game.load_existing_match(loaded_state)
 	elif _human_count == 1:
-		_active_game.start_new_match(_preview_deity_id, _selected_difficulty, true)
+		_active_game.start_new_match(_preview_deity_id, _selected_difficulty, true, custom_seed)
 	else:
 		var human_seats: Array[int] = []
 		for seat in range(_human_count):
 			human_seats.append(seat)
-		_active_game.start_new_match_custom(_drafted_deities, human_seats, _selected_difficulty, false)
+		_active_game.start_new_match_custom(_drafted_deities, human_seats, _selected_difficulty, false, custom_seed)
 
 func _on_return_to_menu() -> void:
 	if _active_game != null:
