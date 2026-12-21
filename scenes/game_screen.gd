@@ -35,6 +35,13 @@ var _intel_tab: int = 0 # 0=Diplomacy, 1=Chronicle & Territory
 var _chronicle_history: Array[String] = []
 var _ai_speed: int = SettingsAdapter.AISpeed.NORMAL
 var _tutorial_seen: bool = false
+var _tips_seen: Array = []
+var _active_tip: String = ""
+
+const CONTEXT_TIPS := {
+	"flood": "Tip: Akhet rolls the Nile Flood Omen — High Flood means rich silt & safer harvests, Low Nile means famine risk. Build Granaries on Nile Nomes.",
+	"fortify": "Tip: Fortify (F) shifts troops once per turn to a friendly neighbor — pull strength to the front line before Shemu campaigning.",
+}
 var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 var _result_recorded: bool = false
 var _confirm_attack: bool = true
@@ -158,6 +165,9 @@ func _ready() -> void:
 	)
 	_codex_overlay.closed.connect(_refresh_ui)
 	_tutorial_skip_btn.pressed.connect(func() -> void:
+		if _tutorial_step < 0 and _active_tip != "":
+			_dismiss_tip()
+			return
 		_tutorial_step = -1
 		_tutorial_seen = true
 		_tutorial_row.visible = false
@@ -246,6 +256,7 @@ func _ready() -> void:
 	_ai_speed = int(prefs["ai_speed"])
 	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
 	_tutorial_seen = bool(prefs["tutorial_seen"])
+	_tips_seen = (prefs.get("tips_seen", []) as Array).duplicate()
 	_sfx.start_ambient_music()
 
 	apply_theme(dark_mode)
@@ -585,6 +596,7 @@ func _save_preferences() -> void:
 		"confirm_attack": _confirm_attack,
 		"ai_speed": _ai_speed,
 		"tutorial_seen": _tutorial_seen,
+		"tips_seen": _tips_seen,
 	})
 
 func _is_multi_human() -> bool:
@@ -1585,7 +1597,7 @@ func _refresh_ui() -> void:
 			2:
 				_tutorial_label.text = "Guide (3/3): Tap a pulsing neighbor twice to strike (2-Tap odds), tap Hint (H), or End Turn."
 	else:
-		_tutorial_row.visible = false
+		_update_context_tip()
 
 	# Between-turns Round Recap banner (visible when tutorial is complete and notable events occurred)
 	if _tutorial_step < 0 and not _has_modal_open() and not _recap_dismissed and not _round_recap_events.is_empty():
@@ -1657,3 +1669,32 @@ func _push_log(msg: String) -> void:
 	_chronicle_history.append("[%s] %s" % [stamp, msg])
 	while _chronicle_history.size() > 60:
 		_chronicle_history.pop_front()
+
+## One-shot contextual tips (shown after the first-turn guide, persisted in settings).
+func _pick_tip() -> String:
+	if state == null or _tutorial_step >= 0 or _winner_seat >= 0:
+		return ""
+	if not ("flood" in _tips_seen) and state.week >= 1 and state.week <= 17:
+		return "flood"
+	if not ("fortify" in _tips_seen) and state.week >= 20 and bool(state.players[_active_seat].get("fortifies_left", 0)):
+		return "fortify"
+	return ""
+
+func _update_context_tip() -> void:
+	if _has_modal_open():
+		_tutorial_row.visible = false
+		return
+	if _active_tip == "":
+		_active_tip = _pick_tip()
+	if _active_tip == "":
+		_tutorial_row.visible = false
+		return
+	_tutorial_row.visible = true
+	_tutorial_label.text = String(CONTEXT_TIPS[_active_tip])
+
+func _dismiss_tip() -> void:
+	if _active_tip != "" and not (_active_tip in _tips_seen):
+		_tips_seen.append(_active_tip)
+	_active_tip = ""
+	_tutorial_row.visible = false
+	_save_preferences()
