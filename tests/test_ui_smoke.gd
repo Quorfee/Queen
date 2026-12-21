@@ -278,6 +278,20 @@ func _initialize() -> void:
 		_fail("Auto-Deploy & End did not advance week or complete first-turn tutorial")
 		return
 
+	# Contextual tips: Akhet flood omen tip fires once, then is persisted as seen
+	game.state.week = 5
+	game._active_tip = ""
+	game._tips_seen = []
+	game._story_overlay.visible = false
+	game._update_context_tip()
+	if game._active_tip != "flood" or not game._tutorial_row.visible or not game._tutorial_label.text.begins_with("Tip: Akhet"):
+		_fail("Akhet flood contextual tip did not display (tip=%s modal=%s step=%d win=%d)" % [game._active_tip, game._has_modal_open(), game._tutorial_step, game._winner_seat])
+		return
+	game._dismiss_tip()
+	if not ("flood" in game._tips_seen) or game._tutorial_row.visible:
+		_fail("Dismissing contextual tip did not persist it as seen")
+		return
+
 	# Verify Territory History sparklines & Round Recap integration in Chronicle tab
 	var spark := GameScreen.build_sparkline([3, 5, 8, 12, 18, 24])
 	if spark.length() != 6:

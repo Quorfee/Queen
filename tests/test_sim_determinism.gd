@@ -285,6 +285,7 @@ func _test_settings_adapter() -> void:
 		"confirm_attack": false,
 		"ai_speed": SettingsAdapter.AISpeed.FAST,
 		"tutorial_seen": true,
+		"tips_seen": ["flood"],
 	}, cfg_path)
 	_assert_true(err == OK, "SettingsAdapter saved user preferences to ConfigFile")
 	var loaded := SettingsAdapter.load_settings(cfg_path)
@@ -296,6 +297,10 @@ func _test_settings_adapter() -> void:
 		and int(loaded["ai_speed"]) == SettingsAdapter.AISpeed.FAST
 		and bool(loaded["tutorial_seen"]),
 		"SettingsAdapter reloaded all preference flags accurately"
+	)
+	_assert_true(
+		(loaded["tips_seen"] as Array) == ["flood"] and (SettingsAdapter.defaults()["tips_seen"] as Array).is_empty(),
+		"SettingsAdapter persists one-shot contextual tips_seen"
 	)
 	_assert_true(SettingsAdapter.ai_step_delay(SettingsAdapter.AISpeed.INSTANT) == 0.0, "AISpeed.INSTANT returns 0.0s replay delay")
 	SettingsAdapter.delete_settings(cfg_path)
