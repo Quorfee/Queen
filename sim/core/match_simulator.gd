@@ -8,16 +8,69 @@ extends RefCounted
 const HEGEMONY_RATIO := 0.55 # 24 of 42 playable Nomes achieves unification
 const MONUMENT_VICTORY_COUNT := 5
 const MONUMENT_VICTORY_SACRED_SITES := 4
+const BLITZ_VICTORY_NOMES := 18
+const BLITZ_MONUMENT_VICTORY_COUNT := 4
+const BLITZ_MONUMENT_SACRED_SITES := 3
 const MAX_ATTACKS_PER_TURN := 5
 const SCOUT_COST := 8
 const REVOLT_UNREST_THRESHOLD := 0.85
+
+enum NileFlood { LOW = 0, NORMAL = 1, HIGH = 2 }
+enum SkirmishPreset { STANDARD = 0, BLITZ = 1, SHATTERED = 2 }
+
+static func get_nile_flood(state: TurnState) -> NileFlood:
+	if state == null or state.players.is_empty():
+		return NileFlood.NORMAL
+	return clampi(int(state.players[0].get("nile_flood", NileFlood.NORMAL)), 0, 2) as NileFlood
+
+static func set_nile_flood(state: TurnState, flood: NileFlood) -> void:
+	if state != null and not state.players.is_empty():
+		state.players[0]["nile_flood"] = int(flood)
+
+static func nile_flood_label(flood: NileFlood) -> String:
+	match flood:
+		NileFlood.LOW:
+			return "Low Nile"
+		NileFlood.HIGH:
+			return "High Flood"
+		_:
+			return "Normal Nile"
+
+static func get_skirmish_preset(state: TurnState) -> SkirmishPreset:
+	if state == null or state.players.is_empty():
+		return SkirmishPreset.STANDARD
+	return clampi(int(state.players[0].get("skirmish_preset", SkirmishPreset.STANDARD)), 0, 2) as SkirmishPreset
+
+static func skirmish_preset_label(preset: SkirmishPreset) -> String:
+	match preset:
+		SkirmishPreset.BLITZ:
+			return "Blitz (18 Nomes)"
+		SkirmishPreset.SHATTERED:
+			return "Shattered (42 Nomes)"
+		_:
+			return "Standard"
+
+static func get_victory_targets(state: TurnState) -> Dictionary:
+	var playable_count: int = BoardGenerator.get_playable_ids(state.nomes).size() if state != null else 42
+	if get_skirmish_preset(state) == SkirmishPreset.BLITZ:
+		return {
+			"nomes": mini(playable_count, BLITZ_VICTORY_NOMES),
+			"monuments": BLITZ_MONUMENT_VICTORY_COUNT,
+			"sacred_sites": BLITZ_MONUMENT_SACRED_SITES,
+		}
+	return {
+		"nomes": int(ceil(float(playable_count) * HEGEMONY_RATIO)),
+		"monuments": MONUMENT_VICTORY_COUNT,
+		"sacred_sites": MONUMENT_VICTORY_SACRED_SITES,
+	}
 
 static func create_match_state(
 	lineup: Array[DeityData],
 	rng: RandomNumberGenerator,
 	human_seats: Array[int] = [],
 	ai_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE,
-	is_story_mode: bool = false
+	is_story_mode: bool = false,
+	preset: SkirmishPreset = SkirmishPreset.STANDARD
 ) -> TurnState:
 	var state := TurnState.new()
 	state.rng_seed = rng.seed
@@ -30,6 +83,7 @@ static func create_match_state(
 	state.pacts = []
 	state.active_clues = []
 
+	var start_gold: int = 32 if preset == SkirmishPreset.BLITZ else 20
 	var seat_count: int = lineup.size()
 	for seat in range(seat_count):
 		var deity_copy := lineup[seat].duplicate(true) as DeityData
@@ -41,7 +95,7 @@ static func create_match_state(
 			"is_ai": is_ai,
 			"difficulty": ai_difficulty,
 			"deity": deity_copy,
-			"treasury": 20,
+			"treasury": start_gold,
 			"reinforcements": 0,
 			"rerolls_left": deity_copy.rerolls_per_turn,
 			"eliminated": false,
@@ -50,6 +104,9 @@ static func create_match_state(
 			"fortifies_left": 1,
 			"story_events_seen": [],
 		})
+	if not state.players.is_empty():
+		state.players[0]["nile_flood"] = int(NileFlood.NORMAL)
+		state.players[0]["skirmish_preset"] = int(preset)
 
 	# Shuffle starting quadrants deterministically via rng to prevent fixed-seat geography bias.
 	var cluster_indices: Array[int] = [0, 1, 2, 3]
@@ -59,15 +116,36 @@ static func create_match_state(
 		cluster_indices[i] = cluster_indices[j]
 		cluster_indices[j] = tmp
 
+	var cap_troops: int = 7 if preset == SkirmishPreset.BLITZ else 6
+	var sub_troops: int = 5 if preset == SkirmishPreset.BLITZ else 4
 	for seat in range(min(seat_count, BoardGenerator.START_CLUSTERS.size())):
 		var cluster: Array = BoardGenerator.START_CLUSTERS[cluster_indices[seat]]
 		for idx in range(cluster.size()):
 			var nome_id: StringName = cluster[idx]
 			var nome: NomeData = state.nomes[nome_id]
 			nome.owner_id = seat
-			nome.troops = 6 if idx == 0 else 4
+			nome.troops = cap_troops if idx == 0 else sub_troops
 			nome.farmers = 95
 			nome.granary = 75
+			nome.unrest = 0.0
+
+	if preset == SkirmishPreset.SHATTERED and seat_count > 0:
+		var unassigned: Array[StringName] = []
+		for nid in BoardGenerator.get_playable_ids(state.nomes):
+			if state.nomes[nid].owner_id < 0:
+				unassigned.append(nid)
+		for i in range(unassigned.size() - 1, 0, -1):
+			var j: int = rng.randi_range(0, i)
+			var tmp: StringName = unassigned[i]
+			unassigned[i] = unassigned[j]
+			unassigned[j] = tmp
+		for idx in range(unassigned.size()):
+			var seat: int = idx % seat_count
+			var nome: NomeData = state.nomes[unassigned[idx]]
+			nome.owner_id = seat
+			nome.troops = rng.randi_range(2, 4)
+			nome.farmers = 85
+			nome.granary = 60
 			nome.unrest = 0.0
 
 	return state
@@ -574,12 +652,19 @@ static func tick_pacts_for_player(state: TurnState, player_idx: int, rng: Random
 
 static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	state.week += 1
+	var flood_changed := false
 	if state.week > 52:
 		state.week = 1
 		state.year += 1
+		var f_roll: float = rng.randf()
+		var next_flood: NileFlood = NileFlood.LOW if f_roll < 0.25 else (NileFlood.HIGH if f_roll >= 0.75 else NileFlood.NORMAL)
+		set_nile_flood(state, next_flood)
+		flood_changed = true
 
+	var cur_flood: NileFlood = get_nile_flood(state)
 	var season_cfg: SeasonConfig = get_season_config(state.week, seasons)
 	var famines_this_week: Dictionary = {}
+	var famine_nomes: Array[Dictionary] = []
 	var total_famines: int = 0
 	var raids_this_week: Array[Dictionary] = []
 	var revolts_this_week: Array[Dictionary] = []
@@ -601,11 +686,13 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 
 		match season_cfg.season:
 			SeasonConfig.Season.AKHET:
-				# Inundation enriches Nile granaries and fertility
+				# Inundation enriches Nile granaries and fertility, modulated by annual Nile flood level
 				if nome.is_nile_border:
-					nome.granary = mini(120, nome.granary + int(round(4.0 * season_cfg.nile_fertility_yield_mult)))
+					var flood_delta: int = 2 if cur_flood == NileFlood.HIGH else (-2 if cur_flood == NileFlood.LOW else 0)
+					var silt_gain: int = maxi(1, int(round(4.0 * season_cfg.nile_fertility_yield_mult)) + flood_delta)
+					nome.granary = mini(120, nome.granary + silt_gain)
 				else:
-					nome.granary = mini(120, nome.granary + 1)
+					nome.granary = mini(120, nome.granary + (2 if cur_flood == NileFlood.HIGH else 1))
 				nome.unrest = maxf(0.0, nome.unrest - 0.02 - passive_calm)
 
 			SeasonConfig.Season.PERET:
@@ -620,7 +707,8 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 
 			SeasonConfig.Season.SHEMU:
 				# Harvest feeds granaries; armies consume grain during campaign season
-				var harvest: int = int(round((float(nome.farmers) / 100.0) * float(nome.base_fertility) * 0.35))
+				var flood_harvest_bonus: int = 1 if (cur_flood == NileFlood.HIGH and nome.is_nile_border) else 0
+				var harvest: int = int(round((float(nome.farmers) / 100.0) * float(nome.base_fertility) * 0.35)) + flood_harvest_bonus
 				var consumption: int = maxi(1, int(round(float(nome.troops) * 0.35 + 1.5)))
 				nome.granary = clampi(nome.granary + harvest - consumption, 0, 120)
 				if passive_calm > 0.0:
@@ -628,7 +716,8 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 
 				# Evaluate famine at mid-harvest (week 44) and end-of-year (week 52)
 				if (state.week == 44 or state.week == 52) and (nome.farmers < 42 or nome.granary <= 20):
-					var famine_prob: float = clampf(0.28 * deity.catastrophe_risk_mult, 0.05, 0.65)
+					var flood_famine_mult: float = 1.30 if cur_flood == NileFlood.LOW else (0.72 if cur_flood == NileFlood.HIGH else 1.0)
+					var famine_prob: float = clampf(0.28 * deity.catastrophe_risk_mult * flood_famine_mult, 0.05, 0.72)
 					if rng.randf() < famine_prob:
 						total_famines += 1
 						famines_this_week[deity.id] = int(famines_this_week.get(deity.id, 0)) + 1
@@ -636,6 +725,11 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 						nome.troops = maxi(1, nome.troops - 1)
 						nome.farmers = maxi(10, nome.farmers - 8)
 						nome.unrest = clampf(nome.unrest + 0.18, 0.0, 1.0)
+						famine_nomes.append({
+							"nome_id": nome.id,
+							"nome_name": nome.display_name,
+							"owner_id": owner_idx,
+						})
 
 				# Border nation raids during dry Shemu (weeks 40 & 48) if no active pact protects the frontier
 				if (state.week == 40 or state.week == 48) and nome.border_nation_id != &"" and nome.raid_exposure > 0.0:
@@ -678,8 +772,12 @@ static func advance_week(state: TurnState, seasons: Dictionary, rng: RandomNumbe
 	return {
 		"total_famines": total_famines,
 		"famines_by_deity": famines_this_week,
+		"famine_nomes": famine_nomes,
 		"raids": raids_this_week,
 		"revolts": revolts_this_week,
+		"nile_flood": int(cur_flood),
+		"nile_flood_changed": flood_changed,
+		"nile_flood_label": nile_flood_label(cur_flood),
 	}
 
 static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
@@ -773,8 +871,10 @@ static func count_owned_sacred_sites(state: TurnState, player_idx: int) -> int:
 	return count
 
 static func get_victory_info(state: TurnState) -> Dictionary:
-	var playable_count: int = BoardGenerator.get_playable_ids(state.nomes).size()
-	var hegemony_target: int = int(ceil(float(playable_count) * HEGEMONY_RATIO))
+	var targets := get_victory_targets(state)
+	var hegemony_target: int = int(targets["nomes"])
+	var mon_target: int = int(targets["monuments"])
+	var sacred_target: int = int(targets["sacred_sites"])
 	var alive_seats: Array[int] = []
 
 	for seat in range(state.players.size()):
@@ -782,7 +882,7 @@ static func get_victory_info(state: TurnState) -> Dictionary:
 		if count >= hegemony_target:
 			return {"winner_seat": seat, "reason": "hegemony"}
 		var monuments: int = int(state.players[seat].get("monuments", 0))
-		if monuments >= MONUMENT_VICTORY_COUNT and count_owned_sacred_sites(state, seat) >= MONUMENT_VICTORY_SACRED_SITES:
+		if monuments >= mon_target and count_owned_sacred_sites(state, seat) >= sacred_target:
 			return {"winner_seat": seat, "reason": "monuments"}
 		if count > 0:
 			alive_seats.append(seat)

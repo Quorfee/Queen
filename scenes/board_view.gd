@@ -41,12 +41,13 @@ var _pinch_start_dist: float = 0.0
 var _pinch_start_zoom: float = 1.0
 var _touch_moved: bool = false
 
-# Expanding ring & march arrow feedback (matches animated emblem pulse)
+# Expanding ring, march arrow, and floating combat/civic popup feedback
 var _flash_from_id: StringName = &""
 var _flash_nome_id: StringName = &""
 var _flash_timer: float = 0.0
 var _pulse_phase: float = 0.0
 var _flood_phase: float = 0.0
+var _popups: Array[Dictionary] = [] # [{nome_id, text, timer, max_time, is_major}]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -63,6 +64,12 @@ func _process(delta: float) -> void:
 		needs_redraw = true
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
+		needs_redraw = true
+	if not _popups.is_empty():
+		for i in range(_popups.size() - 1, -1, -1):
+			_popups[i]["timer"] = float(_popups[i]["timer"]) - delta
+			if float(_popups[i]["timer"]) <= 0.0:
+				_popups.remove_at(i)
 		needs_redraw = true
 	if needs_redraw:
 		queue_redraw()
@@ -124,6 +131,21 @@ func flash_action(from_id: StringName, to_id: StringName) -> void:
 	_flash_from_id = from_id
 	_flash_nome_id = to_id
 	_flash_timer = 0.75
+	queue_redraw()
+
+func spawn_popup(nome_id: StringName, text: String, is_major: bool = false) -> void:
+	if nome_id == &"" or text.is_empty():
+		return
+	var dur: float = 1.35 if is_major else 1.05
+	_popups.append({
+		"nome_id": nome_id,
+		"text": text,
+		"timer": dur,
+		"max_time": dur,
+		"is_major": is_major,
+	})
+	while _popups.size() > 12:
+		_popups.pop_front()
 	queue_redraw()
 
 func reset_camera() -> void:
@@ -522,6 +544,36 @@ func _draw() -> void:
 
 		var ring_r: float = r * (0.45 + progress * 0.95)
 		draw_arc(dst_pt, ring_r, 0.0, TAU, 32, ring_col, 3.2, true)
+		var echo_r: float = r * (0.28 + progress * 1.22)
+		var echo_col := ring_col
+		echo_col.a *= 0.52
+		draw_arc(dst_pt, echo_r, 0.0, TAU, 32, echo_col, 1.8, true)
+
+	# 5. Floating combat & civic callout pills ("CAPTURED!", "-2/-1", "+1 MON", "RAID!")
+	if not _popups.is_empty():
+		var pop_font: Font = ThemePalette.display_font()
+		var pop_sz: int = clampi(int(r * 0.32), 11, 16)
+		for pop in _popups:
+			var nid: StringName = pop["nome_id"]
+			if not _hex_centers.has(nid):
+				continue
+			var max_t: float = maxf(0.01, float(pop["max_time"]))
+			var t_left: float = clampf(float(pop["timer"]), 0.0, max_t)
+			var prog: float = 1.0 - (t_left / max_t)
+			var alpha: float = clampf(1.0 - maxf(0.0, (prog - 0.55) / 0.45), 0.0, 1.0)
+			var txt: String = String(pop["text"])
+			var is_major: bool = bool(pop["is_major"])
+			var base_pt: Vector2 = _hex_centers[nid] - Vector2(0.0, r * 0.58 + prog * (r * 0.72))
+			var sz_px: Vector2 = pop_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pop_sz)
+			var pad := Vector2(8.0, 4.0)
+			var box := Rect2(base_pt - (sz_px * 0.5) - pad, sz_px + pad * 2.0)
+			var pill_bg := ink_col if is_major else bg_col
+			var pill_fg := bg_col if is_major else ink_col
+			pill_bg.a = alpha * 0.94
+			pill_fg.a = alpha
+			draw_rect(box, pill_bg, true)
+			draw_rect(box, pill_fg, false, 1.6)
+			draw_string(pop_font, Vector2(box.position.x + pad.x, box.position.y + pad.y + sz_px.y * 0.80), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pop_sz, pill_fg)
 
 static func smooth_polyline(pts: PackedVector2Array, subdivisions: int = 2) -> PackedVector2Array:
 	if pts.size() < 3 or subdivisions <= 0:

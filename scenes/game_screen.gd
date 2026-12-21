@@ -25,6 +25,7 @@ var _last_drafted_deities: Array[StringName] = [&"ra"]
 var _last_human_seats: Array[int] = [0]
 var _last_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE
 var _last_story_mode: bool = true
+var _last_preset: MatchSimulator.SkirmishPreset = MatchSimulator.SkirmishPreset.STANDARD
 var _ai_replay_queue: Array[Dictionary] = []
 var _ai_replay_timer: float = 0.0
 var _tutorial_step: int = -1 # 0=Select Nome, 1=Deploy Levies, 2=Attack/End Turn, -1=Done
@@ -40,6 +41,7 @@ var _confirm_attack: bool = true
 var _armed_target_id: StringName = &""
 var _daily_challenge_date: String = ""
 var _round_recap_events: Array[String] = []
+var _round_recap_focus_id: StringName = &""
 var _recap_dismissed: bool = false
 var _territory_history: Array[Dictionary] = []
 
@@ -54,11 +56,13 @@ var _territory_history: Array[Dictionary] = []
 @onready var _tutorial_skip_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialSkipBtn
 @onready var _recap_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow
 @onready var _recap_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapLabel
+@onready var _recap_ping_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapPingBtn
 @onready var _recap_history_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapHistoryBtn
 @onready var _recap_dismiss_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapDismissBtn
 @onready var _codex_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/CodexBtn
 @onready var _intel_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/IntelBtn
 @onready var _mute_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MuteBtn
+@onready var _music_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MusicBtn
 @onready var _haptics_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HapticsBtn
 @onready var _theme_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/ThemeBtn
 @onready var _save_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/SaveBtn
@@ -159,6 +163,11 @@ func _ready() -> void:
 		_tutorial_row.visible = false
 		_save_preferences()
 	)
+	_recap_ping_btn.pressed.connect(func() -> void:
+		if state != null and _round_recap_focus_id != &"" and state.nomes.has(_round_recap_focus_id):
+			_board_view.focus_nome(_round_recap_focus_id)
+			_sfx.play_select()
+	)
 	_recap_history_btn.pressed.connect(func() -> void:
 		if state == null:
 			return
@@ -186,6 +195,7 @@ func _ready() -> void:
 		_refresh_ui()
 	)
 	_mute_btn.pressed.connect(_on_toggle_mute)
+	_music_btn.pressed.connect(_on_toggle_music)
 	_haptics_btn.pressed.connect(_on_toggle_haptics)
 	_theme_btn.pressed.connect(_on_toggle_theme)
 	_save_btn.pressed.connect(_on_save_pressed)
@@ -220,13 +230,15 @@ func _ready() -> void:
 	_choice_btn_b.pressed.connect(func() -> void: _resolve_story_choice(1))
 	_copy_seed_btn.pressed.connect(_on_copy_seed)
 	_play_again_btn.pressed.connect(func() -> void:
-		start_new_match_custom(_last_drafted_deities, _last_human_seats, _last_difficulty, _last_story_mode)
+		start_new_match_custom(_last_drafted_deities, _last_human_seats, _last_difficulty, _last_story_mode, 0, "", _last_preset)
 	)
 	_result_menu_btn.pressed.connect(func() -> void: return_to_menu_requested.emit())
 
 	var prefs := SettingsAdapter.load_settings()
 	_sfx.set_muted(bool(prefs["muted"]))
 	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_sfx.set_music_enabled(bool(prefs["music"]))
+	_music_btn.text = "Mus" if _sfx.music_enabled else "NoMus"
 	_sfx.set_haptics_enabled(bool(prefs["haptics"]))
 	_haptics_btn.text = "Vib" if _sfx.haptics_enabled else "NoVib"
 	_confirm_attack = bool(prefs["confirm_attack"])
@@ -234,6 +246,7 @@ func _ready() -> void:
 	_ai_speed = int(prefs["ai_speed"])
 	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
 	_tutorial_seen = bool(prefs["tutorial_seen"])
+	_sfx.start_ambient_music()
 
 	apply_theme(dark_mode)
 	_update_responsive_layout()
@@ -402,9 +415,10 @@ func start_new_match(
 	difficulty: AIController.Difficulty,
 	is_story_mode: bool,
 	seed_val: int = 0,
-	daily_date_key: String = ""
+	daily_date_key: String = "",
+	preset: MatchSimulator.SkirmishPreset = MatchSimulator.SkirmishPreset.STANDARD
 ) -> void:
-	start_new_match_custom([player_deity_id], [0], difficulty, is_story_mode, seed_val, daily_date_key)
+	start_new_match_custom([player_deity_id], [0], difficulty, is_story_mode, seed_val, daily_date_key, preset)
 
 func start_new_match_custom(
 	drafted_deities: Array[StringName],
@@ -412,12 +426,14 @@ func start_new_match_custom(
 	difficulty: AIController.Difficulty,
 	is_story_mode: bool,
 	seed_val: int = 0,
-	daily_date_key: String = ""
+	daily_date_key: String = "",
+	preset: MatchSimulator.SkirmishPreset = MatchSimulator.SkirmishPreset.STANDARD
 ) -> void:
 	_last_drafted_deities = drafted_deities.duplicate()
 	_last_human_seats = human_seats.duplicate()
 	_last_difficulty = difficulty
 	_last_story_mode = is_story_mode
+	_last_preset = preset
 	_daily_challenge_date = daily_date_key
 
 	_rng = RandomNumberGenerator.new()
@@ -444,7 +460,7 @@ func start_new_match_custom(
 		lineup.append(DeityRegistry.instantiate_deity(pool[pick_idx]))
 		pool.remove_at(pick_idx)
 
-	state = MatchSimulator.create_match_state(lineup, _rng, human_seats, difficulty, is_story_mode)
+	state = MatchSimulator.create_match_state(lineup, _rng, human_seats, difficulty, is_story_mode, preset)
 	if not state.players.is_empty():
 		state.players[0]["daily_challenge_date"] = _daily_challenge_date
 	for seat in human_seats:
@@ -477,6 +493,7 @@ func start_new_match_custom(
 	_frontier_cursor = 0
 	_chronicle_history.clear()
 	_round_recap_events.clear()
+	_round_recap_focus_id = &""
 	_recap_dismissed = false
 	_territory_history.clear()
 	_log_lines.clear()
@@ -488,6 +505,10 @@ func start_new_match_custom(
 	if not _daily_challenge_date.is_empty():
 		_push_log("Daily Royal Challenge (%s) — %s takes command! +%d levies." % [
 			_daily_challenge_date, p["name"], int(report["replenished"])
+		])
+	elif preset != MatchSimulator.SkirmishPreset.STANDARD:
+		_push_log("%s — %s takes command! +%d levies ready." % [
+			MatchSimulator.skirmish_preset_label(preset), p["name"], int(report["replenished"])
 		])
 	else:
 		_push_log("%s takes command! +%d levies ready." % [p["name"], int(report["replenished"])])
@@ -505,6 +526,7 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_rng.seed = state.rng_seed + state.year * 100 + state.week
 	_active_seat = clampi(state.current_player_idx, 0, maxi(0, state.players.size() - 1))
 	_daily_challenge_date = String(state.players[0].get("daily_challenge_date", "")) if not state.players.is_empty() else ""
+	_last_preset = MatchSimulator.get_skirmish_preset(state)
 	_winner_seat = MatchSimulator.check_winner(state)
 	_selected_id = &""
 	_fortify_mode = false
@@ -527,6 +549,7 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_frontier_cursor = 0
 	_chronicle_history.clear()
 	_round_recap_events.clear()
+	_round_recap_focus_id = &""
 	_recap_dismissed = false
 	_territory_history.clear()
 	_record_territory_snapshot()
@@ -557,6 +580,7 @@ func _save_preferences() -> void:
 	SettingsAdapter.save_settings({
 		"dark_mode": dark_mode,
 		"muted": _sfx.muted if _sfx != null else false,
+		"music": _sfx.music_enabled if _sfx != null else true,
 		"haptics": _sfx.haptics_enabled if _sfx != null else true,
 		"confirm_attack": _confirm_attack,
 		"ai_speed": _ai_speed,
@@ -575,6 +599,12 @@ func _is_multi_human() -> bool:
 func _on_toggle_mute() -> void:
 	_sfx.set_muted(not _sfx.muted)
 	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_save_preferences()
+
+func _on_toggle_music() -> void:
+	_sfx.set_music_enabled(not _sfx.music_enabled)
+	_music_btn.text = "Mus" if _sfx.music_enabled else "NoMus"
+	_sfx.play_select()
 	_save_preferences()
 
 func _on_toggle_haptics() -> void:
@@ -796,9 +826,11 @@ func _on_attack_requested(from_id: StringName, to_id: StringName) -> void:
 		_board_view.flash_action(from_id, to_id)
 		if res["captured"]:
 			_sfx.play_capture()
+			_board_view.spawn_popup(to_id, "CAPTURED!", true)
 			_selected_id = to_id
 		else:
 			_sfx.play_clash()
+			_board_view.spawn_popup(to_id, "-%d / -%d" % [int(res["atk_losses"]), int(res["def_losses"])], false)
 		var verb := "captured" if res["captured"] else "clashed at"
 		var msg := "%s %s %s (lost %d, enemy lost %d)%s." % [
 			state.players[_active_seat]["name"], verb, dst.display_name,
@@ -839,6 +871,7 @@ func _on_fortify_requested(from_id: StringName, to_id: StringName) -> void:
 	if res["ok"]:
 		_turn_deploys.clear()
 		_board_view.flash_action(from_id, to_id)
+		_board_view.spawn_popup(to_id, "+%d FORT" % int(res["moved"]), false)
 		_sfx.play_deploy()
 		_push_log("Fortified %s with +%d troops from %s." % [
 			state.nomes[to_id].display_name, int(res["moved"]), src.display_name
@@ -861,6 +894,7 @@ func _deploy_to_selected(amount: int) -> void:
 		if _tutorial_step == 1:
 			_tutorial_step = 2
 		_board_view.flash_nome(_selected_id)
+		_board_view.spawn_popup(_selected_id, "+%d LEVY" % to_place, false)
 		_sfx.play_deploy()
 		_push_log("Deployed +%d levies to %s." % [to_place, state.nomes[_selected_id].display_name])
 		_refresh_selection_highlights()
@@ -890,6 +924,7 @@ func _on_improve_granary() -> void:
 	var res := MatchSimulator.improve_granary(state, _active_seat, _selected_id)
 	if res["ok"]:
 		_board_view.flash_nome(_selected_id)
+		_board_view.spawn_popup(_selected_id, "+25 GRAIN", false)
 		_sfx.play_select()
 		_push_log("Expanded granaries in %s (-%d gold)." % [state.nomes[_selected_id].display_name, int(res["cost"])])
 	else:
@@ -902,6 +937,7 @@ func _on_build_monument() -> void:
 	var res := MatchSimulator.build_monument(state, _active_seat, _selected_id)
 	if res["ok"]:
 		_board_view.flash_nome(_selected_id)
+		_board_view.spawn_popup(_selected_id, "+1 MONUMENT!", true)
 		_sfx.play_monument()
 		_push_log("Raised a Monument at %s (-%d gold, +2 levies, unrest calmed)!" % [
 			state.nomes[_selected_id].display_name, int(res["cost"])
@@ -967,6 +1003,7 @@ func _execute_end_turn() -> void:
 	_board_view.set_armed_target(&"")
 	_fortify_btn.text = "Fortify"
 	_round_recap_events.clear()
+	_round_recap_focus_id = &""
 	_recap_dismissed = false
 	MatchSimulator.deploy_reinforcements_auto(state, _active_seat, _rng)
 
@@ -981,12 +1018,23 @@ func _execute_end_turn() -> void:
 			var week_rep := MatchSimulator.advance_week(state, _seasons, _rng)
 			_record_territory_snapshot()
 			var new_season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
+			if bool(week_rep.get("nile_flood_changed", false)):
+				var f_lbl: String = String(week_rep.get("nile_flood_label", "Normal Nile"))
+				_push_log("Year %d Nile Omen: %s!" % [state.year, f_lbl])
+				_round_recap_events.append("Omen: %s" % f_lbl)
 			if int(week_rep["total_famines"]) > 0:
 				_sfx.play_famine()
 				_push_log("Famine struck %d Nome(s) across the valley!" % int(week_rep["total_famines"]))
 				_round_recap_events.append("Famine (%d Nome%s)" % [
 					int(week_rep["total_famines"]), "" if int(week_rep["total_famines"]) == 1 else "s"
 				])
+				for fam_entry in week_rep.get("famine_nomes", []):
+					var fam: Dictionary = fam_entry
+					if _round_recap_focus_id == &"":
+						_round_recap_focus_id = fam["nome_id"]
+					if DisplayServer.get_name() != "headless":
+						_board_view.flash_nome(fam["nome_id"])
+						_board_view.spawn_popup(fam["nome_id"], "FAMINE!", true)
 			if new_season != prev_season:
 				if int(week_rep["total_famines"]) == 0:
 					_sfx.play_season_turn(new_season)
@@ -1008,8 +1056,11 @@ func _execute_end_turn() -> void:
 						loss_txt,
 					])
 					_round_recap_events.append("Raid: %s" % r_nome)
+					if _round_recap_focus_id == &"":
+						_round_recap_focus_id = raid["nome_id"]
 					if DisplayServer.get_name() != "headless":
 						_board_view.flash_nome(raid["nome_id"])
+						_board_view.spawn_popup(raid["nome_id"], "RAID!", true)
 
 			var revolts: Array = week_rep.get("revolts", [])
 			if not revolts.is_empty():
@@ -1024,8 +1075,11 @@ func _execute_end_turn() -> void:
 						t_txt,
 					])
 					_round_recap_events.append("Revolt: %s" % v_nome)
+					if _round_recap_focus_id == &"":
+						_round_recap_focus_id = rev["nome_id"]
 					if DisplayServer.get_name() != "headless":
 						_board_view.flash_nome(rev["nome_id"])
+						_board_view.spawn_popup(rev["nome_id"], "REVOLT!", true)
 
 			StorageAdapter.save_state(state)
 			StorageAdapter.append_turn_log({
@@ -1057,8 +1111,12 @@ func _execute_end_turn() -> void:
 					})
 				if act.get("captured", false):
 					captures += 1
+					if _round_recap_focus_id == &"" and act.has("to"):
+						_round_recap_focus_id = act["to"]
 				if String(act.get("type", "")) == "MONUMENT":
 					built_monument = true
+					if _round_recap_focus_id == &"" and act.has("nome"):
+						_round_recap_focus_id = act["nome"]
 				elif String(act.get("type", "")) == "SCOUT":
 					scout_exposed += int(act.get("exposed", 0))
 			var ai_d_name: String = (candidate["deity"] as DeityData).display_name
@@ -1165,11 +1223,13 @@ func _check_match_end() -> bool:
 		var winner: Dictionary = state.players[_winner_seat]
 		var winner_name: String = winner["name"]
 		var reason_label := RecordsAdapter.victory_reason_label(reason)
+		var newly_seals: Array = []
 		if not _result_recorded:
 			_result_recorded = true
-			RecordsAdapter.record_match_outcome(
+			var rec_res := RecordsAdapter.record_match_outcome(
 				state, _winner_seat, reason, RecordsAdapter.DEFAULT_PATH, _daily_challenge_date
 			)
+			newly_seals = rec_res.get("newly_unlocked_seals", [])
 		if not bool(winner.get("is_ai", true)):
 			_result_title.text = "Victory — %s!" % reason_label
 			_sfx.play_victory()
@@ -1186,6 +1246,11 @@ func _check_match_end() -> bool:
 		]
 		if not _daily_challenge_date.is_empty():
 			lines.append("Daily Royal Challenge: %s" % _daily_challenge_date)
+		if not newly_seals.is_empty():
+			var seal_names: Array[String] = []
+			for s_title in newly_seals:
+				seal_names.append(String(s_title))
+			lines.append("★ Royal Seals Unlocked: " + ", ".join(seal_names))
 		lines.append("")
 		lines.append("FINAL STANDINGS")
 		for seat in range(state.players.size()):
@@ -1266,6 +1331,9 @@ func _on_scout_rivals() -> void:
 	if res["ok"]:
 		if int(res.get("exposed_count", 0)) > 0:
 			_sfx.play_monument()
+			var seal_res := RecordsAdapter.unlock_seal("shadow_catcher")
+			if bool(seal_res["newly_unlocked"]):
+				_push_log("★ Royal Seal Unlocked: %s!" % String(seal_res["title"]))
 		else:
 			_sfx.play_select()
 		_push_log(String(res["message"]))
@@ -1492,11 +1560,15 @@ func _refresh_ui() -> void:
 	var owned_count: int = MatchSimulator.get_owned_nomes(state, _active_seat).size()
 	var sacred_count: int = MatchSimulator.count_owned_sacred_sites(state, _active_seat)
 
+	var targets := MatchSimulator.get_victory_targets(state)
+	var cur_flood := MatchSimulator.get_nile_flood(state)
+	var flood_badge := "" if cur_flood == MatchSimulator.NileFlood.NORMAL else " · %s" % MatchSimulator.nile_flood_label(cur_flood)
 	var daily_badge := " · [Daily]" if not _daily_challenge_date.is_empty() else ""
-	_header_label.text = "Yr %d · Wk %d · %s%s" % [state.year, state.week, DeityRegistry.season_name(season), daily_badge]
-	_stats_label.text = "%s (%s) | Nomes: %d/24 | Gold: %d | Levies: %d | Mon: %d/5 (Sacred %d/4)" % [
-		cur_p["name"], deity.display_name, owned_count, int(cur_p.get("treasury", 0)),
-		int(cur_p.get("reinforcements", 0)), int(cur_p.get("monuments", 0)), sacred_count
+	_header_label.text = "Yr %d · Wk %d · %s%s%s" % [state.year, state.week, DeityRegistry.season_name(season), flood_badge, daily_badge]
+	_stats_label.text = "%s (%s) | Nomes: %d/%d | Gold: %d | Levies: %d | Mon: %d/%d (Sacred %d/%d)" % [
+		cur_p["name"], deity.display_name, owned_count, int(targets["nomes"]), int(cur_p.get("treasury", 0)),
+		int(cur_p.get("reinforcements", 0)), int(cur_p.get("monuments", 0)), int(targets["monuments"]),
+		sacred_count, int(targets["sacred_sites"])
 	]
 	if _season_timeline != null:
 		_season_timeline.set_calendar(state.year, state.week)
@@ -1520,6 +1592,7 @@ func _refresh_ui() -> void:
 		var shown: Array[String] = _round_recap_events.slice(0, 4)
 		var more_txt := " (+%d)" % (_round_recap_events.size() - 4) if _round_recap_events.size() > 4 else ""
 		_recap_label.text = "Last Round: " + " · ".join(shown) + more_txt
+		_recap_ping_btn.visible = (_round_recap_focus_id != &"" and state.nomes.has(_round_recap_focus_id))
 		_recap_row.visible = true
 	else:
 		_recap_row.visible = false

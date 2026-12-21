@@ -10,9 +10,11 @@ extends Node
 const SAMPLE_RATE := 22050
 
 var muted: bool = false
+var music_enabled: bool = true
 var haptics_enabled: bool = true
 var _cache: Dictionary = {} # StringName -> AudioStreamWAV
 var _players: Array[AudioStreamPlayer] = []
+var _music_player: AudioStreamPlayer = null
 var _next_player: int = 0
 
 func _ready() -> void:
@@ -21,9 +23,38 @@ func _ready() -> void:
 		p.volume_db = -8.0
 		add_child(p)
 		_players.append(p)
+	_music_player = AudioStreamPlayer.new()
+	_music_player.volume_db = -17.0
+	add_child(_music_player)
 
 func set_muted(is_muted: bool) -> void:
 	muted = is_muted
+	_sync_music_state()
+
+func set_music_enabled(enabled: bool) -> void:
+	music_enabled = enabled
+	_sync_music_state()
+
+func start_ambient_music() -> void:
+	_sync_music_state()
+
+func stop_ambient_music() -> void:
+	if _music_player != null and _music_player.playing:
+		_music_player.stop()
+
+func _sync_music_state() -> void:
+	if _music_player == null or DisplayServer.get_name() == "headless":
+		return
+	if muted or not music_enabled:
+		if _music_player.playing:
+			_music_player.stop()
+		return
+	if not _cache.has(&"ambient_nile"):
+		_cache[&"ambient_nile"] = _synth_ambient_nile_loop()
+	if _music_player.stream != _cache[&"ambient_nile"]:
+		_music_player.stream = _cache[&"ambient_nile"]
+	if not _music_player.playing:
+		_music_player.play()
 
 func set_haptics_enabled(enabled: bool) -> void:
 	haptics_enabled = enabled
@@ -241,3 +272,48 @@ static func _synth_raid_alarm() -> AudioStreamWAV:
 		s += (sin(TAU * 311.13 * t) * 0.5 + sin(TAU * 466.16 * t) * 0.35) * horn_env * 0.32
 		_encode_sample(buf, i, clampf(s, -0.95, 0.95))
 	return _make_wav(buf)
+
+static func _synth_ambient_nile_loop() -> AudioStreamWAV:
+	# Seamless 6.4-second gentle ancient Egyptian harp phrase over a warm D-A oud drone
+	var duration: float = 6.4
+	var total: int = int(duration * SAMPLE_RATE)
+	var buf := PackedByteArray()
+	buf.resize(total * 2)
+	# D-Hijaz / pentatonic arpeggio timings (time_sec, freq_hz, weight)
+	var notes: Array = [
+		[0.0, 293.66, 0.24],  # D4
+		[0.4, 440.00, 0.18],  # A4
+		[0.8, 369.99, 0.20],  # F#4
+		[1.2, 311.13, 0.17],  # Eb4
+		[1.6, 293.66, 0.22],  # D4
+		[2.2, 440.00, 0.19],  # A4
+		[2.6, 466.16, 0.16],  # Bb4
+		[3.2, 587.33, 0.20],  # D5
+		[3.8, 440.00, 0.18],  # A4
+		[4.2, 369.99, 0.19],  # F#4
+		[4.8, 311.13, 0.16],  # Eb4
+		[5.2, 293.66, 0.21],  # D4
+		[5.8, 220.00, 0.18],  # A3
+	]
+	for i in range(total):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		# Soft looping D3 + A3 oud drone with periodic breathing LFO (exact 1 cycle over duration)
+		var breath: float = 0.72 + 0.28 * sin(TAU * t / duration)
+		var drone: float = (sin(TAU * 146.83 * t) * 0.11 + sin(TAU * 220.0 * t) * 0.06) * breath
+		var harp: float = 0.0
+		for n in notes:
+			var nt: float = float(n[0])
+			var lt: float = t - nt
+			if lt < 0.0:
+				lt += duration # wrap tail cleanly across loop boundary
+			if lt < 1.35:
+				var nf: float = float(n[1])
+				var nw: float = float(n[2])
+				var env: float = minf(1.0, lt / 0.015) * exp(-lt * 3.4)
+				harp += (sin(TAU * nf * lt) + 0.30 * sin(TAU * nf * 2.0 * lt)) * env * nw
+		_encode_sample(buf, i, clampf(drone + harp, -0.85, 0.85))
+	var wav := _make_wav(buf)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total
+	return wav

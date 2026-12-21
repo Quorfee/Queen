@@ -9,6 +9,19 @@ extends RefCounted
 const DEFAULT_PATH := "user://hall_of_pharaohs.json"
 const MAX_RECENT_REIGNS := 12
 
+const ROYAL_SEALS: Array[Dictionary] = [
+	{"id": "unifier", "title": "Unifier of the Two Lands", "desc": "Claim your first campaign victory."},
+	{"id": "architect", "title": "Master Architect", "desc": "Win via Monumental Works."},
+	{"id": "blitz_nile", "title": "Blitz of the Nile", "desc": "Win a campaign in 16 weeks or fewer."},
+	{"id": "zero_famine", "title": "Granary Sovereign", "desc": "Win a campaign with zero famines."},
+	{"id": "daily_victor", "title": "Daily Champion", "desc": "Win a Daily Royal Challenge."},
+	{"id": "weekend_trial", "title": "Pharaoh's Trial", "desc": "Win a campaign against Hard AI."},
+	{"id": "shadow_catcher", "title": "Eye of Ma'at", "desc": "Expose a rival's covert Stealth Pact with Royal Scouts."},
+	{"id": "story_sage", "title": "Chronicle of Hatshepsut", "desc": "Enact 5+ Story Mode decrees in a single reign."},
+	{"id": "pantheon_six", "title": "Council of Six", "desc": "Win with 6 distinct Patron Deities."},
+	{"id": "pantheon_all", "title": "Lord of the Pantheon", "desc": "Win with all 12 Patron Deities."},
+]
+
 static func defaults() -> Dictionary:
 	return {
 		"matches_played": 0,
@@ -20,6 +33,7 @@ static func defaults() -> Dictionary:
 		"recent_reigns": [],
 		"daily_completed_dates": [],
 		"daily_best_streak": 0,
+		"unlocked_seals": [],
 	}
 
 static func load_records(path: String = DEFAULT_PATH) -> Dictionary:
@@ -46,6 +60,8 @@ static func load_records(path: String = DEFAULT_PATH) -> Dictionary:
 	if d.get("daily_completed_dates") is Array:
 		data["daily_completed_dates"] = (d["daily_completed_dates"] as Array).duplicate(true)
 	data["daily_best_streak"] = int(d.get("daily_best_streak", 0))
+	if d.get("unlocked_seals") is Array:
+		data["unlocked_seals"] = (d["unlocked_seals"] as Array).duplicate(true)
 	return data
 
 static func save_records(data: Dictionary, path: String = DEFAULT_PATH) -> Error:
@@ -78,6 +94,23 @@ static func has_completed_daily(date_key: String, path: String = DEFAULT_PATH) -
 	var dates: Array = data.get("daily_completed_dates", [])
 	return date_key in dates
 
+static func seal_info(seal_id: String) -> Dictionary:
+	for s in ROYAL_SEALS:
+		if String(s["id"]) == seal_id:
+			return s
+	return {"id": seal_id, "title": seal_id.capitalize(), "desc": ""}
+
+static func unlock_seal(seal_id: String, path: String = DEFAULT_PATH) -> Dictionary:
+	var data := load_records(path)
+	var seals: Array = data.get("unlocked_seals", [])
+	var info := seal_info(seal_id)
+	if seal_id in seals:
+		return {"newly_unlocked": false, "id": seal_id, "title": String(info["title"]), "desc": String(info["desc"])}
+	seals.append(seal_id)
+	data["unlocked_seals"] = seals
+	save_records(data, path)
+	return {"newly_unlocked": true, "id": seal_id, "title": String(info["title"]), "desc": String(info["desc"])}
+
 static func record_match_outcome(
 	state: TurnState,
 	winner_seat: int,
@@ -95,6 +128,7 @@ static func record_match_outcome(
 	var elapsed_weeks: int = total_campaign_weeks(state.year, state.week)
 	var winner_nomes: int = MatchSimulator.get_owned_nomes(state, winner_seat).size()
 	var winner_monuments: int = int(winner.get("monuments", 0))
+	var newly_unlocked: Array[String] = []
 
 	data["matches_played"] = int(data["matches_played"]) + 1
 	if human_won:
@@ -114,6 +148,35 @@ static func record_match_outcome(
 				data["daily_completed_dates"] = completed
 			var st := DailyChallenge.compute_streaks(completed, daily_date_key)
 			data["daily_best_streak"] = maxi(int(data.get("daily_best_streak", 0)), int(st["best_streak"]))
+
+		# Evaluate Royal Seals (offline achievements)
+		var seals: Array = data.get("unlocked_seals", [])
+		var to_grant: Array[String] = ["unifier"]
+		if reason == "monuments":
+			to_grant.append("architect")
+		if elapsed_weeks <= 16:
+			to_grant.append("blitz_nile")
+		if int(winner.get("famines", 0)) == 0:
+			to_grant.append("zero_famine")
+		if not daily_date_key.is_empty():
+			to_grant.append("daily_victor")
+		if int(winner.get("difficulty", AIController.Difficulty.MODERATE)) == int(AIController.Difficulty.HARD):
+			to_grant.append("weekend_trial")
+		if state.is_story_mode and (winner.get("story_events_seen", []) as Array).size() >= 5:
+			to_grant.append("story_sage")
+		var crowned := 0
+		for d_id in DeityRegistry.DEITY_ORDER:
+			if int(wbd.get(String(d_id), 0)) > 0:
+				crowned += 1
+		if crowned >= 6:
+			to_grant.append("pantheon_six")
+		if crowned >= 12:
+			to_grant.append("pantheon_all")
+		for sid in to_grant:
+			if not (sid in seals):
+				seals.append(sid)
+				newly_unlocked.append(String(seal_info(sid)["title"]))
+		data["unlocked_seals"] = seals
 	else:
 		data["ai_wins"] = int(data["ai_wins"]) + 1
 
@@ -144,6 +207,7 @@ static func record_match_outcome(
 	data["recent_reigns"] = recent
 
 	save_records(data, path)
+	data["newly_unlocked_seals"] = newly_unlocked
 	return data
 
 static func format_hall_summary(data: Dictionary, reference_date_key: String = "") -> String:
@@ -157,6 +221,7 @@ static func format_hall_summary(data: Dictionary, reference_date_key: String = "
 	var daily_dates: Array = data.get("daily_completed_dates", [])
 	var daily_stats := DailyChallenge.compute_streaks(daily_dates, reference_date_key)
 	var best_streak: int = maxi(int(data.get("daily_best_streak", 0)), int(daily_stats["best_streak"]))
+	var unlocked_seals: Array = data.get("unlocked_seals", [])
 
 	var crowned_count := 0
 	for d_id in DeityRegistry.DEITY_ORDER:
@@ -167,13 +232,21 @@ static func format_hall_summary(data: Dictionary, reference_date_key: String = "
 		"DYNASTIC CAREER RECORD",
 		"• Reigns Completed: %d   ·   Victories: %d (%d%%)" % [played, h_wins, win_pct],
 		"• Fastest Unification: %s   ·   Monuments Raised: %d" % [fastest_txt, total_mon],
-		"• Pantheon Crowned: %d / 12 Patron Deities" % crowned_count,
+		"• Pantheon Crowned: %d / 12 Patron Deities   ·   Royal Seals: %d / %d" % [crowned_count, unlocked_seals.size(), ROYAL_SEALS.size()],
 		"• Daily Royal Challenges: %d Cleared   ·   Streak: %d (Best %d)" % [
 			int(daily_stats["total_clears"]), int(daily_stats["current_streak"]), best_streak
 		],
 		"",
-		"PATRON DEITY HONORS",
+		"ROYAL SEALS (%d / %d)" % [unlocked_seals.size(), ROYAL_SEALS.size()],
 	]
+
+	for s in ROYAL_SEALS:
+		var is_open: bool = String(s["id"]) in unlocked_seals
+		var mark := "★" if is_open else "○"
+		lines.append("  %s %s — %s" % [mark, String(s["title"]), String(s["desc"])])
+
+	lines.append("")
+	lines.append("PATRON DEITY HONORS")
 
 	var deities := DeityRegistry.load_all_deities()
 	var row_parts: Array[String] = []
