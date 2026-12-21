@@ -10,7 +10,7 @@ Prepared for **Google Play Console** and **Microsoft Partner Center** per [`docs
 | **Title** | Queen of the Nile | Queen of the Nile |
 | **Publisher** | Quorfee | Quorfee |
 | **Package / Identity** | `com.quorfee.queenofthenile` | `Quorfee.QueenOfTheNile` |
-| **Target Release Version** | `0.4.0` (`versionCode: 4`) | `0.4.0.0` (x64 MSIX & Portable ZIP) |
+| **Target Release Version** | `0.5.0` (`versionCode: 5`) | `0.5.0.0` (x64 MSIX & Portable ZIP) |
 | **Primary Category** | Games → Strategy | Games → Strategy |
 | **Connectivity** | 100% Offline-First (no network required) | 100% Offline-First (no network required) |
 | **Privacy Policy URL** | `https://github.com/Quorfee/Queen/blob/main/PRIVACY.md` | `https://github.com/Quorfee/Queen/blob/main/PRIVACY.md` |
