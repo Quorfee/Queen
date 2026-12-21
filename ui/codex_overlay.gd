@@ -57,7 +57,8 @@ static func _build_rules_text() -> String:
 		+ "4. Build & Diplomacy: Expand Granaries to guard against famine, raise Monuments on Sacred Sites to calm unrest and earn levies, or forge Open/Stealth Pacts on Border Nomes (□).\n"
 		+ "5. End Turn & Round Recap: Remaining seats act and the Nile calendar advances 1 week; a Round Recap summarizes rival captures, raids, and revolts.\n\n"
 		+ "MODES & RECORDS\n"
-		+ "• Daily Royal Challenge: Offline calendar-seeded campaign with rotating featured Patron Deity and streak tracking in Hall of Pharaohs.\n\n"
+		+ "• Skirmish Presets: Standard (24 Nomes), Blitz (18 Nomes / 4 Monuments, 32g start), or Shattered Kingdom (all 42 Nomes contested from Turn 1).\n"
+		+ "• Daily Royal Challenge & Royal Seals: Offline calendar-seeded campaign with rotating featured Patron Deity, streak tracking, and 10 unlockable Royal Seals in Hall of Pharaohs.\n\n"
 		+ "DESKTOP KEYBOARD SHORTCUTS\n"
 		+ "• N: Next Front   ·   H: Advisor Hint   ·   M: Map Layer   ·   F: Fortify   ·   U: Undo Levy\n"
 		+ "• I: Intel / Territory History   ·   C: Royal Codex   ·   Enter: End Turn\n"
@@ -68,7 +69,7 @@ static func _build_seasons_text() -> String:
 	return (
 		"THE THREE SEASONS OF THE NILE (52 WEEKS / YEAR)\n\n"
 		+ "• AKHET — Inundation (Weeks 1–17)\n"
-		+ "  Flooded Nile borders LOCK outgoing marches and fortifications from Nile Nomes, while depositing fertile black silt (+Granary).\n\n"
+		+ "  Flooded Nile borders LOCK outgoing marches and fortifications from Nile Nomes, while depositing fertile black silt (+Granary). Each Year's Akhet rolls a historic Nile Flood Omen: High Flood (rich silt & safer harvests), Normal Nile, or Low Nile (lean silt & higher Shemu famine risk).\n\n"
 		+ "• PERET — Growth (Weeks 18–34)\n"
 		+ "  Floodwaters recede and Nile crossings reopen. Farmhands recover swiftly in Nomes with healthy granaries (30+).\n\n"
 		+ "• SHEMU — Harvest & Campaigning (Weeks 35–52)\n"

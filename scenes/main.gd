@@ -12,6 +12,7 @@ var dark_mode: bool = true
 var _deities: Dictionary = {}
 var _human_count: int = 1
 var _selected_difficulty: AIController.Difficulty = AIController.Difficulty.MODERATE
+var _selected_preset: MatchSimulator.SkirmishPreset = MatchSimulator.SkirmishPreset.STANDARD
 var _drafted_deities: Array[StringName] = []
 var _available_deities: Array[StringName] = []
 var _preview_deity_id: StringName = &"ra"
@@ -23,6 +24,7 @@ var _active_game: GameScreen = null
 @onready var _emblem: AnimatedEmblem = $MenuLayer/MenuMargin/MenuVBox/HeroRow/AnimatedEmblem
 @onready var _mode_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ModeOption
 @onready var _diff_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/DiffOption
+@onready var _preset_btn: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/PresetOption
 @onready var _theme_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow/ThemeBtn
 @onready var _draft_status_label: Label = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftStatusLabel
 @onready var _deity_option: OptionButton = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow/DeityOption
@@ -67,6 +69,7 @@ func _ready() -> void:
 	resized.connect(_apply_safe_area)
 	_mode_btn.item_selected.connect(_on_mode_changed)
 	_diff_btn.item_selected.connect(_on_diff_changed)
+	_preset_btn.item_selected.connect(_on_preset_changed)
 	_deity_option.item_selected.connect(_on_deity_changed)
 	_lock_draft_btn.pressed.connect(_on_lock_draft_pressed)
 	_reset_draft_btn.pressed.connect(_reset_draft)
@@ -130,6 +133,12 @@ func _populate_static_options() -> void:
 	_diff_btn.add_item("AI: Moderate", AIController.Difficulty.MODERATE)
 	_diff_btn.add_item("AI: Hard", AIController.Difficulty.HARD)
 	_diff_btn.select(1)
+
+	_preset_btn.clear()
+	_preset_btn.add_item("Standard", MatchSimulator.SkirmishPreset.STANDARD)
+	_preset_btn.add_item("Blitz (18)", MatchSimulator.SkirmishPreset.BLITZ)
+	_preset_btn.add_item("Shattered (42)", MatchSimulator.SkirmishPreset.SHATTERED)
+	_preset_btn.select(0)
 
 func _reset_draft() -> void:
 	_drafted_deities.clear()
@@ -214,6 +223,9 @@ func _on_mode_changed(idx: int) -> void:
 
 func _on_diff_changed(idx: int) -> void:
 	_selected_difficulty = _diff_btn.get_item_id(idx) as AIController.Difficulty
+
+func _on_preset_changed(idx: int) -> void:
+	_selected_preset = _preset_btn.get_item_id(idx) as MatchSimulator.SkirmishPreset
 
 func _on_deity_changed(idx: int) -> void:
 	if idx >= 0 and idx < _available_deities.size():
@@ -313,12 +325,12 @@ func _launch_game(loaded_state: TurnState, daily_info: Dictionary = {}) -> void:
 			String(daily_info["date_key"])
 		)
 	elif _human_count == 1:
-		_active_game.start_new_match(_preview_deity_id, _selected_difficulty, true, custom_seed)
+		_active_game.start_new_match(_preview_deity_id, _selected_difficulty, true, custom_seed, "", _selected_preset)
 	else:
 		var human_seats: Array[int] = []
 		for seat in range(_human_count):
 			human_seats.append(seat)
-		_active_game.start_new_match_custom(_drafted_deities, human_seats, _selected_difficulty, false, custom_seed)
+		_active_game.start_new_match_custom(_drafted_deities, human_seats, _selected_difficulty, false, custom_seed, "", _selected_preset)
 
 func _on_return_to_menu() -> void:
 	if _active_game != null:

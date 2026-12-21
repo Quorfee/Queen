@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_sound_fx_and_haptics()
 	_test_ai_personalities_and_advisor()
 	_test_daily_challenge_and_streaks()
+	_test_flood_presets_seals_and_music()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -682,3 +683,78 @@ func _test_daily_challenge_and_streaks() -> void:
 		"Hall of Pharaohs displays Daily Royal Challenge clears and consecutive streak"
 	)
 	RecordsAdapter.delete_records(rec_path)
+
+func _test_flood_presets_seals_and_music() -> void:
+	var seasons := DeityRegistry.load_seasons()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"horus"),
+		DeityRegistry.instantiate_deity(&"seth"),
+		DeityRegistry.instantiate_deity(&"isis"),
+	]
+
+	# 1. Blitz preset lowers victory thresholds to 18 Nomes / 4 Monuments + 3 Sacred Sites
+	var blitz := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true, MatchSimulator.SkirmishPreset.BLITZ)
+	var b_targets := MatchSimulator.get_victory_targets(blitz)
+	_assert_true(
+		int(b_targets["nomes"]) == 18 and int(b_targets["monuments"]) == 4 and int(blitz.players[0]["treasury"]) == 32,
+		"Blitz skirmish preset configures 18-Nome / 4-Monument victory targets and 32g treasury"
+	)
+
+	# 2. Shattered Kingdom preset assigns all 42 playable Nomes from Turn 1
+	var shat := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, false, MatchSimulator.SkirmishPreset.SHATTERED)
+	var owned_total := 0
+	for seat in range(4):
+		owned_total += MatchSimulator.get_owned_nomes(shat, seat).size()
+	_assert_true(owned_total == 42, "Shattered Kingdom preset distributes all 42 playable Nomes at match start (%d)" % owned_total)
+
+	# 3. Annual NileFlood variance rolls on Akhet Week 1 and modulates Nile silt gain
+	var s_high := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+	s_high.week = 52
+	var rep_y2 := MatchSimulator.advance_week(s_high, seasons, rng)
+	_assert_true(
+		bool(rep_y2.get("nile_flood_changed", false)) and s_high.year == 2 and s_high.week == 1,
+		"Advancing past Week 52 rolls annual Nile Flood omen at Akhet Week 1"
+	)
+	MatchSimulator.set_nile_flood(s_high, MatchSimulator.NileFlood.HIGH)
+	var nile_nome: NomeData = s_high.nomes[&"memphis"]
+	nile_nome.owner_id = 0
+	nile_nome.granary = 40
+	s_high.week = 4
+	MatchSimulator.advance_week(s_high, seasons, rng)
+	var high_grain: int = nile_nome.granary
+
+	MatchSimulator.set_nile_flood(s_high, MatchSimulator.NileFlood.LOW)
+	nile_nome.granary = 40
+	s_high.week = 4
+	MatchSimulator.advance_week(s_high, seasons, rng)
+	var low_grain: int = nile_nome.granary
+	_assert_true(high_grain > low_grain, "High Flood deposits strictly more Akhet silt grain than Low Nile (%d > %d)" % [high_grain, low_grain])
+
+	# 4. Royal Seals offline achievements unlock & render in Hall of Pharaohs
+	var seal_path := "user://test_seals_records.json"
+	RecordsAdapter.delete_records(seal_path)
+	var u_res := RecordsAdapter.unlock_seal("shadow_catcher", seal_path)
+	var u_dup := RecordsAdapter.unlock_seal("shadow_catcher", seal_path)
+	_assert_true(bool(u_res["newly_unlocked"]) and not bool(u_dup["newly_unlocked"]), "RecordsAdapter.unlock_seal unlocks once and prevents duplicates")
+	blitz.year = 1
+	blitz.week = 12
+	blitz.players[0]["famines"] = 0
+	var out := RecordsAdapter.record_match_outcome(blitz, 0, "monuments", seal_path, "2026-12-21")
+	var unlocked_now: Array = out.get("newly_unlocked_seals", [])
+	_assert_true(
+		unlocked_now.size() >= 4,
+		"Victory auto-evaluates Royal Seals (Unifier, Architect, Blitz, Granary Sovereign, Daily Champion: %d unlocked)" % unlocked_now.size()
+	)
+	var hall_txt := RecordsAdapter.format_hall_summary(RecordsAdapter.load_records(seal_path), "2026-12-21")
+	_assert_true(hall_txt.contains("ROYAL SEALS") and hall_txt.contains("★ Eye of Ma'at"), "Hall of Pharaohs displays Royal Seals section")
+	RecordsAdapter.delete_records(seal_path)
+
+	# 5. Procedural ambient Egyptian harp loop synthesizes seamless looping 16-bit WAV
+	var amb := SoundFX._synth_ambient_nile_loop()
+	_assert_true(
+		amb != null and amb.loop_mode == AudioStreamWAV.LOOP_FORWARD and amb.data.size() > 200000,
+		"SoundFX._synth_ambient_nile_loop generates valid seamless looping Egyptian harp WAV"
+	)

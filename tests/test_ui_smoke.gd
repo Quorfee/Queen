@@ -115,9 +115,17 @@ func _initialize() -> void:
 		_fail("SeasonTimelineBar did not sync theme or current week")
 		return
 	game._on_toggle_mute()
+	game._on_toggle_music()
+	if game._sfx.music_enabled or game._music_btn.text != "NoMus":
+		_fail("Music toggle did not disable ambient music and update button label")
+		return
 	game._on_toggle_haptics()
 	if game._sfx.haptics_enabled or game._haptics_btn.text != "NoVib":
 		_fail("Haptics toggle did not disable haptics and update button label")
+		return
+	game._board_view.spawn_popup(game._selected_id, "CAPTURED!", true)
+	if game._board_view._popups.is_empty():
+		_fail("BoardView.spawn_popup did not enqueue floating callout")
 		return
 	game._sfx.play_season_turn(SeasonConfig.Season.AKHET)
 	game._sfx.play_season_turn(SeasonConfig.Season.SHEMU)
@@ -285,11 +293,13 @@ func _initialize() -> void:
 	if game._story_overlay.visible:
 		game._resolve_story_choice(0)
 	game._round_recap_events = ["Horus +1 Nome", "Season → Peret"]
+	game._round_recap_focus_id = &"memphis"
 	game._recap_dismissed = false
 	game._refresh_ui()
-	if not game._recap_row.visible or not game._recap_label.text.contains("Last Round: Horus +1 Nome"):
-		_fail("Round Recap banner did not display between-turn digest")
+	if not game._recap_row.visible or not game._recap_label.text.contains("Last Round: Horus +1 Nome") or not game._recap_ping_btn.visible:
+		_fail("Round Recap banner did not display between-turn digest and Locate Ping button")
 		return
+	game._recap_ping_btn.emit_signal("pressed")
 	game._recap_history_btn.emit_signal("pressed")
 	if not game._intel_overlay.visible or game._intel_tab != 1:
 		_fail("Round Recap History button did not open Chronicle & Territory History tab")
@@ -325,8 +335,8 @@ func _initialize() -> void:
 	for sacred_id in [&"memphis", &"giza", &"heliopolis", &"thebes"]:
 		daily_game.state.nomes[sacred_id].owner_id = 0
 	daily_game.state.players[0]["monuments"] = MatchSimulator.MONUMENT_VICTORY_COUNT
-	if not daily_game._check_match_end() or not daily_game._result_summary.text.contains("CAMPAIGN TRAJECTORY") or not daily_game._result_summary.text.contains("Daily Royal Challenge:"):
-		_fail("Daily Royal Challenge victory missing CAMPAIGN TRAJECTORY or Daily Challenge summary")
+	if not daily_game._check_match_end() or not daily_game._result_summary.text.contains("CAMPAIGN TRAJECTORY") or not daily_game._result_summary.text.contains("Daily Royal Challenge:") or not daily_game._result_summary.text.contains("Royal Seals Unlocked"):
+		_fail("Daily Royal Challenge victory missing CAMPAIGN TRAJECTORY, Daily Challenge summary, or Royal Seals")
 		return
 	main_node._on_return_to_menu()
 	await process_frame
@@ -334,6 +344,8 @@ func _initialize() -> void:
 		_fail("Main Menu Daily button did not update to ★ Daily Cleared after victory")
 		return
 
+	# Verify Blitz preset selection in MainMenu
+	main_node._on_preset_changed(1)
 	main_node._on_mode_changed(1)
 	main_node._on_lock_draft_pressed()
 	main_node._on_lock_draft_pressed()
@@ -344,8 +356,8 @@ func _initialize() -> void:
 	main_node._on_start_pressed()
 	await process_frame
 	var hs_game: GameScreen = main_node._active_game
-	if hs_game == null or hs_game._active_seat != 0:
-		_fail("2P Hotseat failed to start on Seat 0")
+	if hs_game == null or hs_game._active_seat != 0 or not hs_game._stats_label.text.contains("/18"):
+		_fail("2P Hotseat Blitz failed to start on Seat 0 with 18-Nome target")
 		return
 
 	# Deploy all levies first so End Turn proceeds directly without modal
