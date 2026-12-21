@@ -279,6 +279,7 @@ func _test_settings_adapter() -> void:
 		"dark_mode": false,
 		"muted": true,
 		"haptics": false,
+		"confirm_attack": false,
 		"ai_speed": SettingsAdapter.AISpeed.FAST,
 		"tutorial_seen": true,
 	}, cfg_path)
@@ -288,6 +289,7 @@ func _test_settings_adapter() -> void:
 		not bool(loaded["dark_mode"])
 		and bool(loaded["muted"])
 		and not bool(loaded["haptics"])
+		and not bool(loaded["confirm_attack"])
 		and int(loaded["ai_speed"]) == SettingsAdapter.AISpeed.FAST
 		and bool(loaded["tutorial_seen"]),
 		"SettingsAdapter reloaded all preference flags accurately"
