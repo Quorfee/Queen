@@ -62,6 +62,7 @@ var _armed_target_id: StringName = &""
 @onready var _strike_mode_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/StrikeModeBtn
 @onready var _ai_speed_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/AISpeedBtn
 @onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/NextFrontBtn
+@onready var _hint_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/HintBtn
 @onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomInBtn
 @onready var _zoom_out_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomOutBtn
 @onready var _reset_cam_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ResetCamBtn
@@ -179,6 +180,7 @@ func _ready() -> void:
 	_end_turn_auto_btn.pressed.connect(_on_confirm_end_turn_auto)
 	_end_turn_stay_btn.pressed.connect(_on_confirm_end_turn_stay)
 	_next_front_btn.pressed.connect(_on_next_front)
+	_hint_btn.pressed.connect(_on_advisor_hint)
 	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.18))
 	_zoom_out_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(0.84))
 	_reset_cam_btn.pressed.connect(func() -> void: _board_view.reset_camera())
@@ -306,6 +308,9 @@ func handle_shortcut_key(keycode: Key) -> bool:
 	match keycode:
 		KEY_M:
 			_on_cycle_map_layer()
+			return true
+		KEY_H:
+			_on_advisor_hint()
 			return true
 		KEY_N:
 			_on_next_front()
@@ -617,6 +622,34 @@ func _on_next_front() -> void:
 	_frontier_cursor = (_frontier_cursor + 1) % fronts.size()
 	_on_nome_selected(pick_id)
 	_board_view.focus_nome(pick_id)
+
+func _on_advisor_hint() -> void:
+	if state == null or _winner_seat >= 0 or _has_modal_open():
+		return
+	var rec := AIController.recommend_player_action(state, _active_seat)
+	var rec_type: String = String(rec.get("type", "END_TURN"))
+	var msg: String = String(rec.get("message", "No suggestion available."))
+
+	if rec.has("from"):
+		var from_id: StringName = rec["from"]
+		_on_nome_selected(from_id)
+		_board_view.focus_nome(from_id)
+		if rec_type == "ATTACK" and rec.has("to"):
+			var to_id: StringName = rec["to"]
+			if to_id in _board_view.valid_targets:
+				_armed_target_id = to_id
+				_board_view.set_armed_target(to_id)
+	elif rec.has("nome"):
+		var n_id: StringName = rec["nome"]
+		_on_nome_selected(n_id)
+		_board_view.focus_nome(n_id)
+	else:
+		_sfx.play_select()
+
+	_battle_report_label.text = "Advisor: %s" % msg
+	_battle_report_label.visible = true
+	_push_log("Advisor: %s" % msg)
+	_refresh_ui()
 
 func _on_cycle_commit_mode() -> void:
 	match _commit_mode:

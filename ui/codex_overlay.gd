@@ -57,7 +57,7 @@ static func _build_rules_text() -> String:
 		+ "4. Build & Diplomacy: Expand Granaries to guard against famine, raise Monuments on Sacred Sites to calm unrest and earn levies, or forge Open/Stealth Pacts on Border Nomes (□).\n"
 		+ "5. End Turn: Remaining seats act and the Nile calendar advances 1 week.\n\n"
 		+ "DESKTOP KEYBOARD SHORTCUTS\n"
-		+ "• N: Next Front   ·   M: Map Layer   ·   F: Fortify   ·   U: Undo Levy\n"
+		+ "• N: Next Front   ·   H: Advisor Hint   ·   M: Map Layer   ·   F: Fortify   ·   U: Undo Levy\n"
 		+ "• I: Intel / Chronicle   ·   C: Royal Codex   ·   Enter: End Turn\n"
 		+ "• + / −: Zoom Map   ·   0: Fit Map   ·   Esc: Close Modal"
 	)
@@ -87,8 +87,9 @@ static func _build_deities_text() -> String:
 		var d: DeityData = deities.get(d_id, null)
 		if d == null:
 			continue
-		lines.append("• %s — %s\n  Repl %+d | Atk %+d | Def %+d | Rerolls %d | Cost ×%.2f | Recov ×%.2f | Risk ×%.2f | Stealth ×%.2f" % [
-			d.display_name, d.lore_summary,
+		var ai_title: String = String(AIController.get_deity_personality(d.id)["title"])
+		lines.append("• %s [%s] — %s\n  Repl %+d | Atk %+d | Def %+d | Rerolls %d | Cost ×%.2f | Recov ×%.2f | Risk ×%.2f | Stealth ×%.2f" % [
+			d.display_name, ai_title, d.lore_summary,
 			d.replenish_roll_mod, d.attack_roll_mod, d.defend_roll_mod, d.rerolls_per_turn,
 			d.improvement_cost_mult, d.farmer_recovery_mult, d.catastrophe_risk_mult, d.stealth_exposure_mult
 		])

@@ -90,6 +90,9 @@ func _initialize() -> void:
 	if not game.handle_shortcut_key(KEY_U) or int(game.state.players[0]["reinforcements"]) != pool_before:
 		_fail("Keyboard U (Undo Levy) did not return deployed troop to reinforcement pool")
 		return
+	if not game.handle_shortcut_key(KEY_H) or not game._battle_report_label.text.begins_with("Advisor: "):
+		_fail("Keyboard H (Advisor Hint) did not display Royal Advisor suggestion")
+		return
 	game._deploy_to_selected(1)
 
 	# Verify Portrait vs Landscape responsive switch

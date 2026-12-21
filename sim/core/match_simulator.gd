@@ -690,31 +690,50 @@ static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, 
 	begin_player_turn(state, player_idx, seasons, rng)
 	deploy_reinforcements_auto(state, player_idx, rng)
 
+	var deity: DeityData = player["deity"]
+	var prof := AIController.get_deity_personality(deity.id)
 	var difficulty: AIController.Difficulty = player.get("difficulty", AIController.Difficulty.MODERATE)
 	var actions: Array[Dictionary] = []
 
-	# Optional economy / granary improvement if a fertile Nome is at famine or revolt risk
+	# Optional economy / granary improvement guided by deity personality
+	var g_thresh: int = int(prof["granary_threshold"])
 	if difficulty != AIController.Difficulty.EASY and int(player.get("treasury", 0)) >= 14:
 		for nome in get_owned_nomes(state, player_idx):
-			if nome.granary < 30 or nome.farmers < 40 or nome.unrest >= 0.72:
+			if nome.granary < g_thresh or nome.farmers < 40 or nome.unrest >= 0.72:
 				var imp := improve_granary(state, player_idx, nome.id)
 				if imp["ok"]:
 					actions.append({"type": "IMPROVE", "nome": nome.id})
 					break
 
-	# Optional border pact formation
-	if int(player.get("treasury", 0)) >= 18 and rng.randf() < 0.25:
+	# Optional Monumental Work construction (mid/late-game threat for temple/builder deities)
+	if (
+		difficulty != AIController.Difficulty.EASY
+		and (state.year >= 2 or state.week >= 35)
+		and int(player.get("treasury", 0)) >= 42
+		and count_owned_sacred_sites(state, player_idx) >= 3
+		and rng.randf() < float(prof["monument_chance"]) * 0.45
+	):
+		for nome in get_owned_nomes(state, player_idx):
+			if nome.is_religious_site:
+				var m_res := build_monument(state, player_idx, nome.id)
+				if m_res["ok"]:
+					actions.append({"type": "MONUMENT", "nome": nome.id})
+					break
+
+	# Optional border pact formation shaped by deity diplomacy & stealth profile
+	if int(player.get("treasury", 0)) >= 18 and rng.randf() < float(prof["pact_chance"]):
 		for nome in get_owned_nomes(state, player_idx):
 			if nome.border_nation_id != &"":
-				var stealth_chance: float = 0.50 if difficulty == AIController.Difficulty.HARD else (0.25 if difficulty == AIController.Difficulty.MODERATE else 0.0)
-				var stealth: bool = rng.randf() < stealth_chance
+				var stealth_pref: float = float(prof["stealth_pref"])
+				var stealth_chance: float = 0.0 if difficulty == AIController.Difficulty.EASY else (stealth_pref * (1.2 if difficulty == AIController.Difficulty.HARD else 0.85))
+				var stealth: bool = rng.randf() < clampf(stealth_chance, 0.0, 0.85)
 				var p_res := forge_border_pact(state, player_idx, nome.border_nation_id, stealth, rng)
 				if p_res["ok"]:
 					actions.append({"type": "PACT", "border": nome.border_nation_id, "stealth": stealth})
 					break
 
-	# Optional counter-intel scouting for Moderate/Hard AI when rumors or surplus gold exist
-	if difficulty != AIController.Difficulty.EASY and int(player.get("treasury", 0)) >= 24 and rng.randf() < 0.20:
+	# Optional counter-intel scouting (heavily favored by Ma'at & Thoth)
+	if difficulty != AIController.Difficulty.EASY and int(player.get("treasury", 0)) >= 20 and rng.randf() < float(prof["scout_chance"]):
 		var has_rival_stealth := false
 		for pact in state.pacts:
 			if pact.faction_id != player_idx and pact.is_stealth and not pact.is_exposed:
@@ -726,7 +745,7 @@ static func run_ai_turn(state: TurnState, player_idx: int, seasons: Dictionary, 
 				actions.append({"type": "SCOUT", "exposed": int(s_res["exposed_count"])})
 
 	# Attack loop using AIController
-	var min_score: float = 9.0 if difficulty == AIController.Difficulty.EASY else 13.5
+	var min_score: float = (9.5 if difficulty == AIController.Difficulty.EASY else 14.5) - clampf(float(prof["aggression"]) * 0.35, -0.8, 0.8)
 	for _step in range(MAX_ATTACKS_PER_TURN):
 		var choice: Dictionary = AIController.choose_attack(state, player_idx, difficulty, rng)
 		if choice.get("type", "PASS") != "ATTACK" or float(choice.get("score", -999.0)) < min_score:
