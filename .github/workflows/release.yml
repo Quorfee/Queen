@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release version tag (e.g. v0.1.0)'
+        description: 'Release version tag (e.g. v0.4.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v0.4.0'
 
 permissions:
   contents: write
@@ -43,15 +43,18 @@ jobs:
 
       - name: Run full verification and 12-deity balance gate
         run: |
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/msix/AppxManifest.xml')"
           "$HOME/.local/bin/godot" --headless --path . --import
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_sim_determinism.gd
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_ui_smoke.gd
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/sim_bench.gd
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/sim_bench_12_deities.gd
 
-  package-and-release:
+  build-artifacts:
     needs: verify-and-bench
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -144,6 +147,7 @@ jobs:
           zip -j "dist/QueenOfTheNile-${TAG}-windows-x64.zip" \
             build/windows/QueenOfTheNile.exe \
             README.md \
+            PRIVACY.md \
             assets/fonts/OFL-Cinzel.txt \
             assets/fonts/OFL-Inter.txt
 
@@ -168,11 +172,76 @@ jobs:
             echo "Android release keystore secrets not configured; skipping signed AAB."
           fi
 
+      - name: Upload Windows executable for MSIX packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-exe
+          path: build/windows/QueenOfTheNile.exe
+          if-no-files-found: error
+
+      - name: Upload release dist bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist-linux
+          path: dist/*
+          if-no-files-found: error
+
+  package-msix:
+    needs: build-artifacts
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows executable
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows-exe
+          path: build/windows
+
+      - name: Pack Windows x64 MSIX
+        shell: pwsh
+        env:
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
+          MSIX_PFX_BASE64: ${{ secrets.MSIX_PFX_BASE64 }}
+          MSIX_PFX_PASSWORD: ${{ secrets.MSIX_PFX_PASSWORD }}
+        run: |
+          ./scripts/package_msix.ps1 `
+            -ExePath "build/windows/QueenOfTheNile.exe" `
+            -Tag "${{ needs.build-artifacts.outputs.tag }}" `
+            -OutputDir "dist"
+
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist-msix
+          path: dist/*.msix
+          if-no-files-found: error
+
+  publish-release:
+    needs: [build-artifacts, package-msix]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Linux-built release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-linux
+          path: dist
+
+      - name: Download Windows MSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist-msix
+          path: dist
+
+      - name: List final release assets
+        run: ls -lh dist/
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: Queen of the Nile ${{ steps.meta.outputs.tag }}
+          tag_name: ${{ needs.build-artifacts.outputs.tag }}
+          name: Queen of the Nile ${{ needs.build-artifacts.outputs.tag }}
           draft: false
           prerelease: true
           generate_release_notes: true

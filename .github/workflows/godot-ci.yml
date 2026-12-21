@@ -106,6 +106,31 @@ jobs:
           path: build/windows/QueenOfTheNile.exe
           if-no-files-found: error
 
+  package-windows-msix:
+    needs: build-windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows executable
+        uses: actions/download-artifact@v4
+        with:
+          name: queen-of-the-nile-windows-x64
+          path: build/windows
+
+      - name: Build Windows x64 MSIX package
+        shell: pwsh
+        run: |
+          ./scripts/package_msix.ps1 -ExePath "build/windows/QueenOfTheNile.exe" -Tag "ci" -OutputDir "dist"
+
+      - name: Upload Windows MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: queen-of-the-nile-windows-x64-msix
+          path: dist/*.msix
+          if-no-files-found: error
+
   build-android-debug:
     needs: headless-verify
     runs-on: ubuntu-latest
