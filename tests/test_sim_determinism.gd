@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_counter_intel_betrayal_and_revolts()
 	_test_records_adapter()
 	_test_sound_fx_and_haptics()
+	_test_ai_personalities_and_advisor()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -570,3 +571,54 @@ func _test_sound_fx_and_haptics() -> void:
 		harp != null and harp.data.size() > 4000 and raid != null and raid.data.size() > 4000,
 		"Procedural Egyptian harp and raid alarm WAV synthesizers generate valid 16-bit audio buffers"
 	)
+
+func _test_ai_personalities_and_advisor() -> void:
+	var unique_titles: Dictionary = {}
+	for d_id in DeityRegistry.DEITY_ORDER:
+		var prof := AIController.get_deity_personality(d_id)
+		unique_titles[String(prof["title"])] = true
+	_assert_true(unique_titles.size() == 12, "All 12 Patron Deities have distinct AI personality archetypes (%d/12)" % unique_titles.size())
+	_assert_true(float(AIController.get_deity_personality(&"maat")["stealth_pref"]) == 0.0, "Ma'at AI never uses Stealth Pacts")
+	_assert_true(float(AIController.get_deity_personality(&"amun")["monument_chance"]) >= 0.5, "Amun AI prioritizes Monumental Works")
+	_assert_true(float(AIController.get_deity_personality(&"sekhmet")["aggression"]) >= 2.0, "Sekhmet AI exhibits high offensive aggression")
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9001
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(&"ra"),
+		DeityRegistry.instantiate_deity(&"amun"),
+		DeityRegistry.instantiate_deity(&"maat"),
+		DeityRegistry.instantiate_deity(&"seth"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+
+	# 1. Recommends DEPLOY when levies are unspent
+	state.players[0]["reinforcements"] = 4
+	var rec_deploy := AIController.recommend_player_action(state, 0)
+	_assert_true(String(rec_deploy["type"]) == "DEPLOY" and rec_deploy.has("nome"), "Royal Advisor prioritizes DEPLOY when levies are unspent")
+
+	# 2. Recommends GRANARY when a Nome faces imminent revolt
+	state.players[0]["reinforcements"] = 0
+	state.players[0]["treasury"] = 40
+	var first_owned := MatchSimulator.get_owned_nomes(state, 0)[0]
+	first_owned.unrest = 0.84
+	var rec_gran := AIController.recommend_player_action(state, 0)
+	_assert_true(String(rec_gran["type"]) == "GRANARY" and rec_gran["nome"] == first_owned.id, "Royal Advisor recommends GRANARY to avert imminent revolt")
+
+	# 3. Recommends MONUMENT when holding 3+ Sacred Sites with gold
+	first_owned.unrest = 0.0
+	for s_id in [&"memphis", &"giza", &"heliopolis"]:
+		state.nomes[s_id].owner_id = 0
+		state.nomes[s_id].unrest = 0.0
+		state.nomes[s_id].granary = 80
+	state.players[0]["treasury"] = 50
+	var rec_mon := AIController.recommend_player_action(state, 0)
+	_assert_true(String(rec_mon["type"]) == "MONUMENT", "Royal Advisor recommends MONUMENT when holding 3+ Sacred Sites with gold")
+
+	# 4. Recommends ATTACK when holding a dominant frontier army and low gold
+	state.players[0]["treasury"] = 5
+	state.nomes[&"memphis"].troops = 12
+	state.nomes[&"tura"].owner_id = 1
+	state.nomes[&"tura"].troops = 2
+	var rec_atk := AIController.recommend_player_action(state, 0)
+	_assert_true(String(rec_atk["type"]) == "ATTACK" and rec_atk.has("from") and rec_atk.has("to"), "Royal Advisor recommends favorable ATTACK when troops dominate frontier")

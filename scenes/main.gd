@@ -228,7 +228,8 @@ func _refresh_deity_preview() -> void:
 	var d: DeityData = _deities.get(_preview_deity_id, null)
 	if d == null:
 		return
-	_deity_lore.text = "%s — %s" % [d.display_name, d.lore_summary]
+	var ai_title: String = String(AIController.get_deity_personality(d.id)["title"])
+	_deity_lore.text = "%s [%s] — %s" % [d.display_name, ai_title, d.lore_summary]
 	_deity_stats.text = "Replenish %+d | Attack %+d | Defend %+d | Rerolls %d/turn | Cost ×%.2f | Recovery ×%.2f | Risk ×%.2f" % [
 		d.replenish_roll_mod, d.attack_roll_mod, d.defend_roll_mod,
 		d.rerolls_per_turn, d.improvement_cost_mult, d.farmer_recovery_mult, d.catastrophe_risk_mult

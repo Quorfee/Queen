@@ -176,6 +176,11 @@ custom_minimum_size = Vector2(92, 42)
 layout_mode = 2
 text = "Next Front"
 
+[node name="HintBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "Hint"
+
 [node name="ZoomOutBtn" type="Button" parent="RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls"]
 custom_minimum_size = Vector2(46, 42)
 layout_mode = 2
