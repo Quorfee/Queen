@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Queen of the Nile"
 config/description="Turn-based, hex-grid ancient Egypt strategy game by Quorfee."
-config/version="0.4.0"
+config/version="0.5.0"
 run/main_scene="res://scenes/intro_screen.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 boot_splash/bg_color=Color(0.168627, 0.113725, 0.0784314, 1)
