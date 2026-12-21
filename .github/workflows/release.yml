@@ -41,12 +41,13 @@ jobs:
           mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/.local/bin/godot"
           chmod +x "$HOME/.local/bin/godot"
 
-      - name: Run full verification and 500-game balance gate
+      - name: Run full verification and 12-deity balance gate
         run: |
           "$HOME/.local/bin/godot" --headless --path . --import
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_sim_determinism.gd
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/test_ui_smoke.gd
           "$HOME/.local/bin/godot" --headless --path . --script res://tests/sim_bench.gd
+          "$HOME/.local/bin/godot" --headless --path . --script res://tests/sim_bench_12_deities.gd
 
   package-and-release:
     needs: verify-and-bench

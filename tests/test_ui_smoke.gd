@@ -270,7 +270,37 @@ func _initialize() -> void:
 		_fail("Auto-Deploy & End did not advance week or complete first-turn tutorial")
 		return
 
-	# 2. Verify Main Menu Android Back exit confirmation & 2-Player Hotseat sequential deity draft
+	# Verify Territory History sparklines & Round Recap integration in Chronicle tab
+	var spark := GameScreen.build_sparkline([3, 5, 8, 12, 18, 24])
+	if spark.length() != 6:
+		_fail("GameScreen.build_sparkline did not render expected 6-point sparkline")
+		return
+	if game._territory_history.size() < 2:
+		_fail("Advancing a week did not record a second Territory History snapshot")
+		return
+	var chron_txt := game.build_chronicle_summary()
+	if not chron_txt.contains("TERRITORY TRAJECTORY"):
+		_fail("Chronicle summary missing TERRITORY TRAJECTORY sparkline readout")
+		return
+	if game._story_overlay.visible:
+		game._resolve_story_choice(0)
+	game._round_recap_events = ["Horus +1 Nome", "Season → Peret"]
+	game._recap_dismissed = false
+	game._refresh_ui()
+	if not game._recap_row.visible or not game._recap_label.text.contains("Last Round: Horus +1 Nome"):
+		_fail("Round Recap banner did not display between-turn digest")
+		return
+	game._recap_history_btn.emit_signal("pressed")
+	if not game._intel_overlay.visible or game._intel_tab != 1:
+		_fail("Round Recap History button did not open Chronicle & Territory History tab")
+		return
+	game._intel_overlay.visible = false
+	game._recap_dismiss_btn.emit_signal("pressed")
+	if game._recap_row.visible:
+		_fail("Round Recap Hide button did not dismiss recap banner")
+		return
+
+	# 2. Verify Main Menu Android Back exit confirmation, Daily Royal Challenge launch, & 2-Player Hotseat draft
 	main_node._on_return_to_menu()
 	await process_frame
 	main_node.handle_back_request()
@@ -280,6 +310,28 @@ func _initialize() -> void:
 	main_node.handle_back_request()
 	if main_node._confirm_exit_overlay.visible:
 		_fail("Second Main Menu Back gesture should dismiss Exit Confirmation modal")
+		return
+
+	var daily_cfg := DailyChallenge.get_challenge_for_date()
+	if not main_node._daily_btn.text.contains(String(daily_cfg["date_key"])):
+		_fail("Main Menu Daily Royal Challenge button missing today's date key")
+		return
+	main_node._on_daily_challenge_pressed()
+	await process_frame
+	var daily_game: GameScreen = main_node._active_game
+	if daily_game == null or daily_game.state.rng_seed != int(daily_cfg["seed"]) or not daily_game._header_label.text.contains("[Daily]"):
+		_fail("Daily Royal Challenge did not launch with canonical daily seed and [Daily] header badge")
+		return
+	for sacred_id in [&"memphis", &"giza", &"heliopolis", &"thebes"]:
+		daily_game.state.nomes[sacred_id].owner_id = 0
+	daily_game.state.players[0]["monuments"] = MatchSimulator.MONUMENT_VICTORY_COUNT
+	if not daily_game._check_match_end() or not daily_game._result_summary.text.contains("CAMPAIGN TRAJECTORY") or not daily_game._result_summary.text.contains("Daily Royal Challenge:"):
+		_fail("Daily Royal Challenge victory missing CAMPAIGN TRAJECTORY or Daily Challenge summary")
+		return
+	main_node._on_return_to_menu()
+	await process_frame
+	if not main_node._daily_btn.text.begins_with("★ Daily Cleared"):
+		_fail("Main Menu Daily button did not update to ★ Daily Cleared after victory")
 		return
 
 	main_node._on_mode_changed(1)
@@ -325,7 +377,7 @@ func _initialize() -> void:
 		_fail("Copy Map Seed button did not confirm copied seed")
 		return
 	var saved_rec := RecordsAdapter.load_records()
-	if int(saved_rec["matches_played"]) < 1 or int(saved_rec["human_wins"]) < 1:
+	if int(saved_rec["matches_played"]) < 2 or int(saved_rec["human_wins"]) < 2:
 		_fail("Victory did not auto-record into Hall of Pharaohs RecordsAdapter")
 		return
 
@@ -333,5 +385,5 @@ func _initialize() -> void:
 	StorageAdapter.delete_slot(1)
 	SettingsAdapter.delete_settings()
 	RecordsAdapter.delete_records()
-	print("PASS: IntroScreen, Hall of Pharaohs, Victory Breakdown, Map Layers, Android Back modals, Codex, Save Slots, and 2P Hotseat verified!")
+	print("PASS: IntroScreen, Hall of Pharaohs, Daily Royal Challenge, Round Recap, Territory Sparklines, Victory Breakdown, Map Layers, Android Back modals, Codex, Save Slots, and 2P Hotseat verified!")
 	quit(0)

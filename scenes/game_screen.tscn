@@ -121,6 +121,27 @@ custom_minimum_size = Vector2(58, 34)
 layout_mode = 2
 text = "Hide"
 
+[node name="RecapRow" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar/TopVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RecapLabel" type="Label" parent="RootMargin/MainVBox/TopBar/TopVBox/RecapRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = ""
+autowrap_mode = 2
+
+[node name="RecapHistoryBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/RecapRow"]
+custom_minimum_size = Vector2(74, 34)
+layout_mode = 2
+text = "History"
+
+[node name="RecapDismissBtn" type="Button" parent="RootMargin/MainVBox/TopBar/TopVBox/RecapRow"]
+custom_minimum_size = Vector2(54, 34)
+layout_mode = 2
+text = "Hide"
+
 [node name="ContentSplit" type="BoxContainer" parent="RootMargin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3

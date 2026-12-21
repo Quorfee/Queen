@@ -18,6 +18,8 @@ static func defaults() -> Dictionary:
 		"total_monuments": 0,
 		"wins_by_deity": {},
 		"recent_reigns": [],
+		"daily_completed_dates": [],
+		"daily_best_streak": 0,
 	}
 
 static func load_records(path: String = DEFAULT_PATH) -> Dictionary:
@@ -41,6 +43,9 @@ static func load_records(path: String = DEFAULT_PATH) -> Dictionary:
 		data["wins_by_deity"] = (d["wins_by_deity"] as Dictionary).duplicate(true)
 	if d.get("recent_reigns") is Array:
 		data["recent_reigns"] = (d["recent_reigns"] as Array).duplicate(true)
+	if d.get("daily_completed_dates") is Array:
+		data["daily_completed_dates"] = (d["daily_completed_dates"] as Array).duplicate(true)
+	data["daily_best_streak"] = int(d.get("daily_best_streak", 0))
 	return data
 
 static func save_records(data: Dictionary, path: String = DEFAULT_PATH) -> Error:
@@ -68,11 +73,17 @@ static func victory_reason_label(reason: String) -> String:
 		_:
 			return "Military Unification"
 
+static func has_completed_daily(date_key: String, path: String = DEFAULT_PATH) -> bool:
+	var data := load_records(path)
+	var dates: Array = data.get("daily_completed_dates", [])
+	return date_key in dates
+
 static func record_match_outcome(
 	state: TurnState,
 	winner_seat: int,
 	reason: String,
-	path: String = DEFAULT_PATH
+	path: String = DEFAULT_PATH,
+	daily_date_key: String = ""
 ) -> Dictionary:
 	if state == null or winner_seat < 0 or winner_seat >= state.players.size():
 		return load_records(path)
@@ -95,6 +106,14 @@ static func record_match_outcome(
 		var d_key := String(deity.id)
 		wbd[d_key] = int(wbd.get(d_key, 0)) + 1
 		data["wins_by_deity"] = wbd
+		if not daily_date_key.is_empty():
+			var completed: Array = data.get("daily_completed_dates", [])
+			if not (daily_date_key in completed):
+				completed.append(daily_date_key)
+				completed.sort()
+				data["daily_completed_dates"] = completed
+			var st := DailyChallenge.compute_streaks(completed, daily_date_key)
+			data["daily_best_streak"] = maxi(int(data.get("daily_best_streak", 0)), int(st["best_streak"]))
 	else:
 		data["ai_wins"] = int(data["ai_wins"]) + 1
 
@@ -116,6 +135,7 @@ static func record_match_outcome(
 		"nomes": winner_nomes,
 		"monuments": winner_monuments,
 		"seed": state.rng_seed,
+		"daily_date": daily_date_key,
 	}
 	var recent: Array = data["recent_reigns"]
 	recent.push_front(entry)
@@ -126,7 +146,7 @@ static func record_match_outcome(
 	save_records(data, path)
 	return data
 
-static func format_hall_summary(data: Dictionary) -> String:
+static func format_hall_summary(data: Dictionary, reference_date_key: String = "") -> String:
 	var played: int = int(data.get("matches_played", 0))
 	var h_wins: int = int(data.get("human_wins", 0))
 	var win_pct: int = int(round(100.0 * float(h_wins) / float(played))) if played > 0 else 0
@@ -134,6 +154,9 @@ static func format_hall_summary(data: Dictionary) -> String:
 	var fastest_txt := "%d weeks" % fastest if fastest > 0 else "—"
 	var total_mon: int = int(data.get("total_monuments", 0))
 	var wbd: Dictionary = data.get("wins_by_deity", {})
+	var daily_dates: Array = data.get("daily_completed_dates", [])
+	var daily_stats := DailyChallenge.compute_streaks(daily_dates, reference_date_key)
+	var best_streak: int = maxi(int(data.get("daily_best_streak", 0)), int(daily_stats["best_streak"]))
 
 	var crowned_count := 0
 	for d_id in DeityRegistry.DEITY_ORDER:
@@ -145,6 +168,9 @@ static func format_hall_summary(data: Dictionary) -> String:
 		"• Reigns Completed: %d   ·   Victories: %d (%d%%)" % [played, h_wins, win_pct],
 		"• Fastest Unification: %s   ·   Monuments Raised: %d" % [fastest_txt, total_mon],
 		"• Pantheon Crowned: %d / 12 Patron Deities" % crowned_count,
+		"• Daily Royal Challenges: %d Cleared   ·   Streak: %d (Best %d)" % [
+			int(daily_stats["total_clears"]), int(daily_stats["current_streak"]), best_streak
+		],
 		"",
 		"PATRON DEITY HONORS",
 	]
@@ -172,7 +198,8 @@ static func format_hall_summary(data: Dictionary) -> String:
 		for item in recent:
 			var r: Dictionary = item
 			var badge := "VICTORY" if bool(r.get("human_won", false)) else "DEFEAT"
-			lines.append("• [%s] %s (%s) — %s · Yr %d Wk %d · %d Nomes · Seed %s" % [
+			var daily_tag := " · Daily %s" % String(r.get("daily_date", "")) if not String(r.get("daily_date", "")).is_empty() else ""
+			lines.append("• [%s] %s (%s) — %s · Yr %d Wk %d · %d Nomes · Seed %s%s" % [
 				badge,
 				String(r.get("winner_name", "?")),
 				String(r.get("deity_name", "?")),
@@ -181,6 +208,7 @@ static func format_hall_summary(data: Dictionary) -> String:
 				int(r.get("week", 1)),
 				int(r.get("nomes", 0)),
 				str(r.get("seed", 0)),
+				daily_tag,
 			])
 
 	return "\n".join(lines)

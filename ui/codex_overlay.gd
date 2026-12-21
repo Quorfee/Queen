@@ -51,15 +51,17 @@ static func _build_rules_text() -> String:
 		+ "• Monumental Works: Raise 5 Monuments while holding 4+ Sacred Sites (◆/▲).\n"
 		+ "• Elimination: Be the last Pharaoh standing along the Nile.\n\n"
 		+ "TURN FLOW\n"
-		+ "1. Deploy Levies: Tap your Nome (your Roman Sigil) and tap Deploy +1 or Deploy All.\n"
-		+ "2. Attack: With your Nome selected (2+ troops), tap any pulsing ringed enemy/neutral neighbor. Use Attack: Max / Half / Safe to size your force.\n"
+		+ "1. Deploy Levies: Tap your Nome (your Roman Sigil) and tap +1 Levy or All Levies.\n"
+		+ "2. Attack (2-Tap Safe): With your Nome selected (2+ troops), tap a pulsing enemy/neutral neighbor once to inspect live win odds and arm the target, then tap again to strike (toggle 2-Tap / 1-Tap anytime). Use Attack: Max / Half / Safe to size your force.\n"
 		+ "3. Fortify (1/turn): Toggle Fortify to shift troops to an adjacent friendly Nome.\n"
 		+ "4. Build & Diplomacy: Expand Granaries to guard against famine, raise Monuments on Sacred Sites to calm unrest and earn levies, or forge Open/Stealth Pacts on Border Nomes (□).\n"
-		+ "5. End Turn: Remaining seats act and the Nile calendar advances 1 week.\n\n"
+		+ "5. End Turn & Round Recap: Remaining seats act and the Nile calendar advances 1 week; a Round Recap summarizes rival captures, raids, and revolts.\n\n"
+		+ "MODES & RECORDS\n"
+		+ "• Daily Royal Challenge: Offline calendar-seeded campaign with rotating featured Patron Deity and streak tracking in Hall of Pharaohs.\n\n"
 		+ "DESKTOP KEYBOARD SHORTCUTS\n"
 		+ "• N: Next Front   ·   H: Advisor Hint   ·   M: Map Layer   ·   F: Fortify   ·   U: Undo Levy\n"
-		+ "• I: Intel / Chronicle   ·   C: Royal Codex   ·   Enter: End Turn\n"
-		+ "• + / −: Zoom Map   ·   0: Fit Map   ·   Esc: Close Modal"
+		+ "• I: Intel / Territory History   ·   C: Royal Codex   ·   Enter: End Turn\n"
+		+ "• + / −: Zoom Map   ·   0: Fit Map   ·   Esc: Disarm Target / Close Modal"
 	)
 
 static func _build_seasons_text() -> String:

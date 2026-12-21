@@ -110,12 +110,24 @@ func _initialize() -> void:
 	print("Wins by Seat: S0=%d, S1=%d, S2=%d, S3=%d" % [
 		wins_by_seat[0], wins_by_seat[1], wins_by_seat[2], wins_by_seat[3]
 	])
+	var balance_ok := true
+	if float(draws) / float(GAMES) > 0.05:
+		push_error("Balance gate failed: draw rate %.1f%% exceeds 5.0%%" % (100.0 * draws / GAMES))
+		balance_ok = false
 	for d_id in order:
 		var app: int = maxi(1, int(appearances[d_id]))
 		var w: int = int(wins[d_id])
 		var f: int = int(famines[d_id])
+		var pct: float = 100.0 * float(w) / float(app)
 		print("  %-8s | Games: %3d | Wins: %3d (%5.1f%%) | Avg Famines/Game: %.2f" % [
-			String(d_id).capitalize(), app, w, 100.0 * w / app, float(f) / float(app)
+			String(d_id).capitalize(), app, w, pct, float(f) / float(app)
 		])
+		if pct < 16.0 or pct > 35.0:
+			push_error("Balance gate failed: %s win rate %.1f%% outside [16.0%%, 35.0%%]" % [String(d_id).capitalize(), pct])
+			balance_ok = false
 	print("CSV exported to: %s" % ProjectSettings.globalize_path(CSV_PATH))
+	if not balance_ok:
+		quit(1)
+		return
+	print("PASS: All 12 Patron Deities within healthy [16.0%%, 35.0%%] win-rate band!")
 	quit(0)

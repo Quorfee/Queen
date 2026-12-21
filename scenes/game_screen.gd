@@ -38,6 +38,10 @@ var _map_layer: BoardView.MapLayer = BoardView.MapLayer.FACTIONS
 var _result_recorded: bool = false
 var _confirm_attack: bool = true
 var _armed_target_id: StringName = &""
+var _daily_challenge_date: String = ""
+var _round_recap_events: Array[String] = []
+var _recap_dismissed: bool = false
+var _territory_history: Array[Dictionary] = []
 
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
@@ -48,6 +52,10 @@ var _armed_target_id: StringName = &""
 @onready var _tutorial_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow
 @onready var _tutorial_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialLabel
 @onready var _tutorial_skip_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialSkipBtn
+@onready var _recap_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow
+@onready var _recap_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapLabel
+@onready var _recap_history_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapHistoryBtn
+@onready var _recap_dismiss_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapDismissBtn
 @onready var _codex_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/CodexBtn
 @onready var _intel_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/IntelBtn
 @onready var _mute_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MuteBtn
@@ -150,6 +158,19 @@ func _ready() -> void:
 		_tutorial_seen = true
 		_tutorial_row.visible = false
 		_save_preferences()
+	)
+	_recap_history_btn.pressed.connect(func() -> void:
+		if state == null:
+			return
+		_intel_overlay.visible = true
+		show_intel_tab(1)
+		_sfx.play_select()
+		_refresh_ui()
+	)
+	_recap_dismiss_btn.pressed.connect(func() -> void:
+		_recap_dismissed = true
+		_recap_row.visible = false
+		_sfx.play_select()
 	)
 	_intel_btn.pressed.connect(_on_toggle_intel)
 	_tab_diplomacy_btn.pressed.connect(func() -> void: show_intel_tab(0))
@@ -380,21 +401,24 @@ func start_new_match(
 	player_deity_id: StringName,
 	difficulty: AIController.Difficulty,
 	is_story_mode: bool,
-	seed_val: int = 0
+	seed_val: int = 0,
+	daily_date_key: String = ""
 ) -> void:
-	start_new_match_custom([player_deity_id], [0], difficulty, is_story_mode, seed_val)
+	start_new_match_custom([player_deity_id], [0], difficulty, is_story_mode, seed_val, daily_date_key)
 
 func start_new_match_custom(
 	drafted_deities: Array[StringName],
 	human_seats: Array[int],
 	difficulty: AIController.Difficulty,
 	is_story_mode: bool,
-	seed_val: int = 0
+	seed_val: int = 0,
+	daily_date_key: String = ""
 ) -> void:
 	_last_drafted_deities = drafted_deities.duplicate()
 	_last_human_seats = human_seats.duplicate()
 	_last_difficulty = difficulty
 	_last_story_mode = is_story_mode
+	_daily_challenge_date = daily_date_key
 
 	_rng = RandomNumberGenerator.new()
 	if seed_val == 0:
@@ -421,6 +445,8 @@ func start_new_match_custom(
 		pool.remove_at(pick_idx)
 
 	state = MatchSimulator.create_match_state(lineup, _rng, human_seats, difficulty, is_story_mode)
+	if not state.players.is_empty():
+		state.players[0]["daily_challenge_date"] = _daily_challenge_date
 	for seat in human_seats:
 		if not is_story_mode and seat >= 0 and seat < state.players.size():
 			var d_name: String = (state.players[seat]["deity"] as DeityData).display_name
@@ -450,12 +476,21 @@ func start_new_match_custom(
 	_turn_deploys.clear()
 	_frontier_cursor = 0
 	_chronicle_history.clear()
+	_round_recap_events.clear()
+	_recap_dismissed = false
+	_territory_history.clear()
 	_log_lines.clear()
 	_tutorial_step = -1 if _tutorial_seen else 0
 
 	var report := MatchSimulator.begin_player_turn(state, _active_seat, _seasons, _rng)
+	_record_territory_snapshot()
 	var p: Dictionary = state.players[_active_seat]
-	_push_log("%s takes command! +%d levies ready." % [p["name"], int(report["replenished"])])
+	if not _daily_challenge_date.is_empty():
+		_push_log("Daily Royal Challenge (%s) — %s takes command! +%d levies." % [
+			_daily_challenge_date, p["name"], int(report["replenished"])
+		])
+	else:
+		_push_log("%s takes command! +%d levies ready." % [p["name"], int(report["replenished"])])
 	_board_view.set_state(state)
 	_board_view.set_map_layer(_map_layer)
 	_board_view.set_armed_target(&"")
@@ -469,6 +504,7 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = state.rng_seed + state.year * 100 + state.week
 	_active_seat = clampi(state.current_player_idx, 0, maxi(0, state.players.size() - 1))
+	_daily_challenge_date = String(state.players[0].get("daily_challenge_date", "")) if not state.players.is_empty() else ""
 	_winner_seat = MatchSimulator.check_winner(state)
 	_selected_id = &""
 	_fortify_mode = false
@@ -490,6 +526,10 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_turn_deploys.clear()
 	_frontier_cursor = 0
 	_chronicle_history.clear()
+	_round_recap_events.clear()
+	_recap_dismissed = false
+	_territory_history.clear()
+	_record_territory_snapshot()
 	_tutorial_step = -1
 	_result_overlay.visible = (_winner_seat >= 0)
 	_log_lines.clear()
@@ -926,6 +966,8 @@ func _execute_end_turn() -> void:
 	_armed_target_id = &""
 	_board_view.set_armed_target(&"")
 	_fortify_btn.text = "Fortify"
+	_round_recap_events.clear()
+	_recap_dismissed = false
 	MatchSimulator.deploy_reinforcements_auto(state, _active_seat, _rng)
 
 	var prev_season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
@@ -937,13 +979,20 @@ func _execute_end_turn() -> void:
 		if next_seat >= seat_count:
 			next_seat = 0
 			var week_rep := MatchSimulator.advance_week(state, _seasons, _rng)
+			_record_territory_snapshot()
 			var new_season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
 			if int(week_rep["total_famines"]) > 0:
 				_sfx.play_famine()
 				_push_log("Famine struck %d Nome(s) across the valley!" % int(week_rep["total_famines"]))
-			elif new_season != prev_season:
-				_sfx.play_season_turn(new_season)
-				_push_log("Season turned to %s!" % DeityRegistry.season_name(new_season))
+				_round_recap_events.append("Famine (%d Nome%s)" % [
+					int(week_rep["total_famines"]), "" if int(week_rep["total_famines"]) == 1 else "s"
+				])
+			if new_season != prev_season:
+				if int(week_rep["total_famines"]) == 0:
+					_sfx.play_season_turn(new_season)
+				var s_name := DeityRegistry.season_name(new_season)
+				_push_log("Season turned to %s!" % s_name)
+				_round_recap_events.append("Season → %s" % s_name)
 				prev_season = new_season
 
 			var raids: Array = week_rep.get("raids", [])
@@ -952,11 +1001,13 @@ func _execute_end_turn() -> void:
 				for raid_entry in raids:
 					var raid: Dictionary = raid_entry
 					var loss_txt := ", -1 troop" if int(raid.get("troop_lost", 0)) > 0 else ""
+					var r_nome := String(raid.get("nome_name", "Frontier"))
 					_push_log("Frontier raid! %s raiders struck %s (-10 grain%s)." % [
 						String(raid.get("border_nation", &"border")).capitalize(),
-						String(raid.get("nome_name", "Frontier")),
+						r_nome,
 						loss_txt,
 					])
+					_round_recap_events.append("Raid: %s" % r_nome)
 					if DisplayServer.get_name() != "headless":
 						_board_view.flash_nome(raid["nome_id"])
 
@@ -966,11 +1017,13 @@ func _execute_end_turn() -> void:
 				for rev_entry in revolts:
 					var rev: Dictionary = rev_entry
 					var t_txt := ", -1 troop" if int(rev.get("troop_lost", 0)) > 0 else ""
+					var v_nome := String(rev.get("nome_name", "Nome"))
 					_push_log("Revolt in %s! High unrest sparked tax strike (-%dg%s)." % [
-						String(rev.get("nome_name", "Nome")),
+						v_nome,
 						int(rev.get("gold_lost", 0)),
 						t_txt,
 					])
+					_round_recap_events.append("Revolt: %s" % v_nome)
 					if DisplayServer.get_name() != "headless":
 						_board_view.flash_nome(rev["nome_id"])
 
@@ -993,6 +1046,8 @@ func _execute_end_turn() -> void:
 		if bool(candidate.get("is_ai", true)):
 			var ai_res := MatchSimulator.run_ai_turn(state, next_seat, _seasons, _rng)
 			var captures := 0
+			var built_monument := false
+			var scout_exposed := 0
 			for act in ai_res["actions"]:
 				if act.has("from") and act.has("to") and DisplayServer.get_name() != "headless" and _ai_speed != SettingsAdapter.AISpeed.INSTANT:
 					_ai_replay_queue.append({
@@ -1002,8 +1057,19 @@ func _execute_end_turn() -> void:
 					})
 				if act.get("captured", false):
 					captures += 1
+				if String(act.get("type", "")) == "MONUMENT":
+					built_monument = true
+				elif String(act.get("type", "")) == "SCOUT":
+					scout_exposed += int(act.get("exposed", 0))
+			var ai_d_name: String = (candidate["deity"] as DeityData).display_name
 			if captures > 0:
 				_push_log("%s captured %d Nome(s)." % [candidate["name"], captures])
+				_round_recap_events.append("%s +%d Nome%s" % [ai_d_name, captures, "" if captures == 1 else "s"])
+			if built_monument:
+				_push_log("%s raised a Monumental Work!" % candidate["name"])
+				_round_recap_events.append("%s raised Monument" % ai_d_name)
+			if scout_exposed > 0:
+				_round_recap_events.append("%s unmasked stealth pact" % ai_d_name)
 			if _check_match_end():
 				_refresh_selection_highlights()
 				_refresh_ui()
@@ -1015,6 +1081,7 @@ func _execute_end_turn() -> void:
 			var turn_rep := MatchSimulator.begin_player_turn(state, _active_seat, _seasons, _rng)
 			for clue in turn_rep["clues"]:
 				_push_log(clue)
+				_round_recap_events.append("Intel rumor surfaced")
 			_push_log("Wk %d (%s): %s receives +%d levies." % [
 				state.week,
 				DeityRegistry.season_name(DeityRegistry.season_for_week(state.week)),
@@ -1094,12 +1161,15 @@ func _check_match_end() -> bool:
 	_winner_seat = int(v_info["winner_seat"])
 	var reason: String = String(v_info["reason"])
 	if _winner_seat >= 0:
+		_record_territory_snapshot()
 		var winner: Dictionary = state.players[_winner_seat]
 		var winner_name: String = winner["name"]
 		var reason_label := RecordsAdapter.victory_reason_label(reason)
 		if not _result_recorded:
 			_result_recorded = true
-			RecordsAdapter.record_match_outcome(state, _winner_seat, reason)
+			RecordsAdapter.record_match_outcome(
+				state, _winner_seat, reason, RecordsAdapter.DEFAULT_PATH, _daily_challenge_date
+			)
 		if not bool(winner.get("is_ai", true)):
 			_result_title.text = "Victory — %s!" % reason_label
 			_sfx.play_victory()
@@ -1113,9 +1183,11 @@ func _check_match_end() -> bool:
 		var lines: Array[String] = [
 			"Winner: %s (%s)" % [winner_name, reason_label],
 			"Year %d, Week %d · Map Seed: %d" % [state.year, state.week, state.rng_seed],
-			"",
-			"FINAL STANDINGS",
 		]
+		if not _daily_challenge_date.is_empty():
+			lines.append("Daily Royal Challenge: %s" % _daily_challenge_date)
+		lines.append("")
+		lines.append("FINAL STANDINGS")
 		for seat in range(state.players.size()):
 			var p: Dictionary = state.players[seat]
 			var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
@@ -1127,6 +1199,12 @@ func _check_match_end() -> bool:
 				crown, ThemePalette.faction_sigil(seat), d_name.left(7), bar,
 				cnt, int(p.get("monuments", 0)), int(p.get("famines", 0))
 			])
+		var traj := _build_trajectory_lines()
+		if not traj.is_empty():
+			lines.append("")
+			lines.append("CAMPAIGN TRAJECTORY")
+			for t_line in traj:
+				lines.append(t_line)
 		_result_summary.text = "\n".join(lines)
 		_copy_seed_btn.text = "Copy Map Seed (%d)" % state.rng_seed
 		_result_overlay.visible = true
@@ -1211,6 +1289,68 @@ func _on_break_pact() -> void:
 	show_intel_tab(0)
 	_refresh_ui()
 
+static func build_sparkline(values: Array[int], max_val: int = 24, max_chars: int = 16) -> String:
+	const LEVELS := ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+	if values.is_empty():
+		return "▁"
+	var sampled: Array[int] = []
+	if values.size() <= max_chars:
+		sampled = values.duplicate()
+	else:
+		for i in range(max_chars):
+			var idx: int = int(round(float(i) * float(values.size() - 1) / float(maxi(1, max_chars - 1))))
+			sampled.append(values[clampi(idx, 0, values.size() - 1)])
+	var peak: int = maxi(1, max_val)
+	for v in sampled:
+		peak = maxi(peak, v)
+	var out := ""
+	for v in sampled:
+		if v <= 0:
+			out += "·"
+		else:
+			var lvl: int = clampi(int(round(float(v) / float(peak) * float(LEVELS.size() - 1))), 0, LEVELS.size() - 1)
+			out += LEVELS[lvl]
+	return out
+
+func _record_territory_snapshot() -> void:
+	if state == null or state.players.is_empty():
+		return
+	var counts: Array[int] = []
+	for seat in range(state.players.size()):
+		counts.append(MatchSimulator.get_owned_nomes(state, seat).size())
+	var entry := {"year": state.year, "week": state.week, "counts": counts}
+	if not _territory_history.is_empty():
+		var last: Dictionary = _territory_history[_territory_history.size() - 1]
+		if int(last.get("year", 0)) == state.year and int(last.get("week", 0)) == state.week:
+			_territory_history[_territory_history.size() - 1] = entry
+			return
+	_territory_history.append(entry)
+	while _territory_history.size() > 80:
+		_territory_history.pop_front()
+
+func _build_trajectory_lines() -> Array[String]:
+	var lines: Array[String] = []
+	if state == null or _territory_history.is_empty():
+		return lines
+	for seat in range(state.players.size()):
+		var series: Array[int] = []
+		var peak := 0
+		for snap in _territory_history:
+			var arr: Array = snap.get("counts", [])
+			var val: int = int(arr[seat]) if seat < arr.size() else 0
+			series.append(val)
+			if val > peak:
+				peak = val
+		var first_v: int = series[0] if not series.is_empty() else 0
+		var cur_v: int = series[series.size() - 1] if not series.is_empty() else 0
+		var delta: int = cur_v - first_v
+		var delta_txt := "%+d" % delta
+		var d_name: String = (state.players[seat]["deity"] as DeityData).display_name
+		lines.append("%s %-7s %s  (Peak %2d · %s)" % [
+			ThemePalette.faction_sigil(seat), d_name.left(7), build_sparkline(series), peak, delta_txt
+		])
+	return lines
+
 func build_chronicle_summary() -> String:
 	if state == null:
 		return "No active match."
@@ -1227,6 +1367,17 @@ func build_chronicle_summary() -> String:
 		lines.append("%s %-7s [%s] %2d/42 (%2d%%) · Mon %d" % [
 			ThemePalette.faction_sigil(seat), d_name.left(7), bar, cnt, pct, int(p.get("monuments", 0))
 		])
+
+	var traj := _build_trajectory_lines()
+	if not traj.is_empty():
+		lines.append("\nTERRITORY TRAJECTORY (%d Week Snapshots)" % _territory_history.size())
+		for t_line in traj:
+			lines.append(t_line)
+
+	if not _round_recap_events.is_empty():
+		lines.append("\nLAST ROUND RECAP")
+		for ev in _round_recap_events:
+			lines.append("• " + ev)
 
 	lines.append("\nROYAL CHRONICLE (Latest Events)")
 	if _chronicle_history.is_empty():
@@ -1341,7 +1492,8 @@ func _refresh_ui() -> void:
 	var owned_count: int = MatchSimulator.get_owned_nomes(state, _active_seat).size()
 	var sacred_count: int = MatchSimulator.count_owned_sacred_sites(state, _active_seat)
 
-	_header_label.text = "Yr %d · Wk %d · %s" % [state.year, state.week, DeityRegistry.season_name(season)]
+	var daily_badge := " · [Daily]" if not _daily_challenge_date.is_empty() else ""
+	_header_label.text = "Yr %d · Wk %d · %s%s" % [state.year, state.week, DeityRegistry.season_name(season), daily_badge]
 	_stats_label.text = "%s (%s) | Nomes: %d/24 | Gold: %d | Levies: %d | Mon: %d/5 (Sacred %d/4)" % [
 		cur_p["name"], deity.display_name, owned_count, int(cur_p.get("treasury", 0)),
 		int(cur_p.get("reinforcements", 0)), int(cur_p.get("monuments", 0)), sacred_count
@@ -1359,9 +1511,18 @@ func _refresh_ui() -> void:
 			1:
 				_tutorial_label.text = "Guide (2/3): Tap +1 Levy or All Levies to muster your opening troops."
 			2:
-				_tutorial_label.text = "Guide (3/3): Tap a pulsing ringed neighbor to attack, or tap End Turn."
+				_tutorial_label.text = "Guide (3/3): Tap a pulsing neighbor twice to strike (2-Tap odds), tap Hint (H), or End Turn."
 	else:
 		_tutorial_row.visible = false
+
+	# Between-turns Round Recap banner (visible when tutorial is complete and notable events occurred)
+	if _tutorial_step < 0 and not _has_modal_open() and not _recap_dismissed and not _round_recap_events.is_empty():
+		var shown: Array[String] = _round_recap_events.slice(0, 4)
+		var more_txt := " (+%d)" % (_round_recap_events.size() - 4) if _round_recap_events.size() > 4 else ""
+		_recap_label.text = "Last Round: " + " · ".join(shown) + more_txt
+		_recap_row.visible = true
+	else:
+		_recap_row.visible = false
 
 	var standing_parts: Array[String] = []
 	for seat in range(state.players.size()):
