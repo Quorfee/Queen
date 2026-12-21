@@ -169,6 +169,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Load Campaign"
 
+[node name="DailyChallengeBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Daily Royal Challenge"
+
 [node name="LoadOverlay" type="CenterContainer" parent="."]
 visible = false
 layout_mode = 1

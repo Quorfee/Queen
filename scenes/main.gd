@@ -36,6 +36,7 @@ var _active_game: GameScreen = null
 @onready var _hall_btn: Button = $MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow/HallBtn
 @onready var _start_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/StartBtn
 @onready var _continue_btn: Button = $MenuLayer/MenuMargin/MenuVBox/ButtonsRow/ContinueBtn
+@onready var _daily_btn: Button = $MenuLayer/MenuMargin/MenuVBox/DailyChallengeBtn
 
 @onready var _load_overlay: CenterContainer = $LoadOverlay
 @onready var _load_close_btn: Button = $LoadOverlay/LoadPanel/LoadVBox/LoadCloseBtn
@@ -75,6 +76,7 @@ func _ready() -> void:
 	_hall_close_btn.pressed.connect(func() -> void: _hall_overlay.visible = false)
 	_start_btn.pressed.connect(_on_start_pressed)
 	_continue_btn.pressed.connect(_on_continue_pressed)
+	_daily_btn.pressed.connect(_on_daily_challenge_pressed)
 	_load_close_btn.pressed.connect(func() -> void: _load_overlay.visible = false)
 	_exit_confirm_btn.pressed.connect(func() -> void: get_tree().quit())
 	_exit_cancel_btn.pressed.connect(func() -> void: _confirm_exit_overlay.visible = false)
@@ -85,6 +87,7 @@ func _ready() -> void:
 	_apply_safe_area()
 	_reset_draft()
 	_refresh_continue_btn()
+	_refresh_daily_btn()
 
 func _on_open_hall() -> void:
 	_hall_body.text = RecordsAdapter.format_hall_summary(RecordsAdapter.load_records())
@@ -238,6 +241,20 @@ func _refresh_deity_preview() -> void:
 func _refresh_continue_btn() -> void:
 	_continue_btn.disabled = not StorageAdapter.has_any_save()
 
+func _refresh_daily_btn() -> void:
+	var info := DailyChallenge.get_challenge_for_date()
+	var d: DeityData = _deities.get(info["deity_id"], null)
+	var d_name: String = d.display_name if d != null else String(info["deity_id"]).capitalize()
+	var cleared: bool = RecordsAdapter.has_completed_daily(String(info["date_key"]))
+	if cleared:
+		_daily_btn.text = "★ Daily Cleared · %s (%s · %s)" % [
+			String(info["date_key"]), d_name, String(info["difficulty_label"])
+		]
+	else:
+		_daily_btn.text = "Daily Royal Challenge · %s (%s · %s)" % [
+			String(info["date_key"]), d_name, String(info["difficulty_label"])
+		]
+
 static func parse_seed_text(raw: String) -> int:
 	var trimmed := raw.strip_edges()
 	if trimmed.is_empty():
@@ -250,6 +267,10 @@ static func parse_seed_text(raw: String) -> int:
 
 func _on_start_pressed() -> void:
 	_launch_game(null)
+
+func _on_daily_challenge_pressed(date_dict: Dictionary = {}) -> void:
+	var info := DailyChallenge.get_challenge_for_date(date_dict)
+	_launch_game(null, info)
 
 func _on_continue_pressed() -> void:
 	var slots := StorageAdapter.list_save_slots()
@@ -267,7 +288,7 @@ func _on_load_slot(slot_idx: int) -> void:
 	else:
 		_refresh_continue_btn()
 
-func _launch_game(loaded_state: TurnState) -> void:
+func _launch_game(loaded_state: TurnState, daily_info: Dictionary = {}) -> void:
 	if _active_game != null:
 		_active_game.queue_free()
 	_active_game = GAME_SCENE.instantiate() as GameScreen
@@ -283,6 +304,14 @@ func _launch_game(loaded_state: TurnState) -> void:
 	var custom_seed: int = parse_seed_text(_seed_input.text)
 	if loaded_state != null:
 		_active_game.load_existing_match(loaded_state)
+	elif not daily_info.is_empty():
+		_active_game.start_new_match(
+			daily_info["deity_id"],
+			daily_info["difficulty"] as AIController.Difficulty,
+			true,
+			int(daily_info["seed"]),
+			String(daily_info["date_key"])
+		)
 	elif _human_count == 1:
 		_active_game.start_new_match(_preview_deity_id, _selected_difficulty, true, custom_seed)
 	else:
@@ -299,3 +328,4 @@ func _on_return_to_menu() -> void:
 	_menu_layer.visible = true
 	_apply_theme(dark_mode)
 	_refresh_continue_btn()
+	_refresh_daily_btn()

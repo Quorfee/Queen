@@ -35,15 +35,15 @@ static func get_deity_personality(deity_id: StringName) -> Dictionary:
 			base["stealth_pref"] = 0.20
 		&"osiris":
 			base["title"] = "Lord of the Harvest"
-			base["aggression"] = -0.8
+			base["aggression"] = -0.35
 			base["fertility_bias"] = 2.6
-			base["granary_threshold"] = 42
+			base["granary_threshold"] = 36
 			base["stealth_pref"] = 0.10
 		&"isis":
 			base["title"] = "Valley Protector"
-			base["aggression"] = -0.4
+			base["aggression"] = -0.1
 			base["sacred_bias"] = 2.0
-			base["granary_threshold"] = 38
+			base["granary_threshold"] = 34
 			base["monument_chance"] = 0.35
 			base["stealth_pref"] = 0.15
 			base["scout_chance"] = 0.26
@@ -97,9 +97,9 @@ static func get_deity_personality(deity_id: StringName) -> Dictionary:
 			base["scout_chance"] = 0.14
 		&"bastet":
 			base["title"] = "Hearth Guardian"
-			base["aggression"] = -0.7
+			base["aggression"] = -0.25
 			base["border_bias"] = 2.2
-			base["granary_threshold"] = 38
+			base["granary_threshold"] = 34
 			base["monument_chance"] = 0.30
 			base["stealth_pref"] = 0.10
 			base["scout_chance"] = 0.26

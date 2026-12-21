@@ -13,5 +13,5 @@ defend_roll_mod = 1
 rerolls_per_turn = 1
 improvement_cost_mult = 1.05
 farmer_recovery_mult = 0.95
-catastrophe_risk_mult = 0.9
+catastrophe_risk_mult = 1.0
 stealth_exposure_mult = 1.0

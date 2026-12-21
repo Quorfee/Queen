@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_test_records_adapter()
 	_test_sound_fx_and_haptics()
 	_test_ai_personalities_and_advisor()
+	_test_daily_challenge_and_streaks()
 
 	if _failures > 0:
 		push_error("Test suite failed with %d error(s)." % _failures)
@@ -622,3 +623,62 @@ func _test_ai_personalities_and_advisor() -> void:
 	state.nomes[&"tura"].troops = 2
 	var rec_atk := AIController.recommend_player_action(state, 0)
 	_assert_true(String(rec_atk["type"]) == "ATTACK" and rec_atk.has("from") and rec_atk.has("to"), "Royal Advisor recommends favorable ATTACK when troops dominate frontier")
+
+func _test_daily_challenge_and_streaks() -> void:
+	_assert_true(DailyChallenge.days_from_civil(1970, 1, 1) == 0, "DailyChallenge.days_from_civil epoch 1970-01-01 == 0")
+	_assert_true(DailyChallenge.weekday_from_day_index(0) == 4, "1970-01-01 computes as Thursday (4)")
+
+	var mon := DailyChallenge.get_challenge_for_date({"year": 2026, "month": 12, "day": 21})
+	var mon_repeat := DailyChallenge.get_challenge_for_date({"year": 2026, "month": 12, "day": 21})
+	var sun := DailyChallenge.get_challenge_for_date({"year": 2026, "month": 12, "day": 20})
+	_assert_true(
+		int(mon["seed"]) == int(mon_repeat["seed"]) and mon["deity_id"] == mon_repeat["deity_id"],
+		"DailyChallenge generates bit-identical seed and featured deity for same date"
+	)
+	_assert_true(
+		not bool(mon["is_weekend"]) and mon["difficulty"] == AIController.Difficulty.MODERATE,
+		"Weekday Daily Challenge uses Moderate difficulty"
+	)
+	_assert_true(
+		bool(sun["is_weekend"]) and sun["difficulty"] == AIController.Difficulty.HARD,
+		"Weekend Daily Challenge escalates to Hard Trial"
+	)
+
+	var seen_deities: Dictionary = {}
+	for d in range(1, 13):
+		var c := DailyChallenge.get_challenge_for_date({"year": 2026, "month": 12, "day": d})
+		seen_deities[c["deity_id"]] = true
+	_assert_true(seen_deities.size() == 12, "12 consecutive Daily Challenges rotate cleanly through all 12 Patron Deities")
+
+	var st := DailyChallenge.compute_streaks(
+		["2026-12-16", "2026-12-17", "2026-12-19", "2026-12-20", "2026-12-21"],
+		"2026-12-21"
+	)
+	_assert_true(
+		int(st["current_streak"]) == 3 and int(st["best_streak"]) == 3 and int(st["total_clears"]) == 5,
+		"DailyChallenge.compute_streaks tracks consecutive runs and gap resets accurately"
+	)
+
+	var rec_path := "user://test_daily_records.json"
+	RecordsAdapter.delete_records(rec_path)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(mon["seed"])
+	var lineup: Array[DeityData] = [
+		DeityRegistry.instantiate_deity(mon["deity_id"]),
+		DeityRegistry.instantiate_deity(&"seth"),
+		DeityRegistry.instantiate_deity(&"horus"),
+		DeityRegistry.instantiate_deity(&"osiris"),
+	]
+	var state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, true)
+	RecordsAdapter.record_match_outcome(state, 0, "hegemony", rec_path, "2026-12-20")
+	RecordsAdapter.record_match_outcome(state, 0, "monuments", rec_path, "2026-12-21")
+	_assert_true(
+		RecordsAdapter.has_completed_daily("2026-12-21", rec_path),
+		"RecordsAdapter persists Daily Royal Challenge completion dates"
+	)
+	var summary := RecordsAdapter.format_hall_summary(RecordsAdapter.load_records(rec_path), "2026-12-21")
+	_assert_true(
+		summary.contains("Daily Royal Challenges: 2 Cleared") and summary.contains("Streak: 2 (Best 2)"),
+		"Hall of Pharaohs displays Daily Royal Challenge clears and consecutive streak"
+	)
+	RecordsAdapter.delete_records(rec_path)
