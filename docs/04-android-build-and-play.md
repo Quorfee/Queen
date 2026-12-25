@@ -37,4 +37,5 @@ The script writes a temporary gitignored `export_credentials.cfg`, exports `buil
 1. Opt in to **Play App Signing** in Google Play Console.
 2. Upload `build/android/queen-of-the-nile-release.aab` to the **Internal testing** track.
 3. Verify offline-first launch in Airplane Mode (Story Mode, 12-deity draft, portrait & landscape rotation, pinch-to-zoom, local auto-save & resume).
-4. When enabling optional Play Billing SKUs, install the official `GodotGooglePlayBilling` Android plugin — [`GooglePlayStoreAdapter`](../sim/adapters/google_play_store_adapter.gd) binds to it automatically and falls back cleanly when offline.
+4. Check phone layout in both orientations: every button stays on screen, dialogues step with Next / Finish without scrolling, and the +, − and Fit buttons zoom the map. `UiScale` sets the logical size from screen density, and `tests/test_ui_smoke.gd` covers five screen sizes.
+5. When enabling optional Play Billing SKUs, install the official `GodotGooglePlayBilling` Android plugin — [`GooglePlayStoreAdapter`](../sim/adapters/google_play_store_adapter.gd) binds to it automatically and falls back cleanly when offline.

@@ -37,13 +37,13 @@ func _initialize() -> void:
 	main_node._codex_overlay.open(0)
 	main_node._codex_overlay.show_tab(1)
 	main_node._codex_overlay.show_tab(2)
-	if not main_node._codex_overlay._body_label.text.contains("Bastet"):
+	if not main_node._codex_overlay._steps.full_text().contains("Bastet"):
 		_fail("Codex 12 Deities tab missing expected deity entries")
 		return
 	main_node._codex_overlay.visible = false
 
 	main_node._on_open_hall()
-	if not main_node._hall_overlay.visible or not main_node._hall_body.text.contains("DYNASTIC CAREER RECORD"):
+	if not main_node._hall_overlay.visible or not main_node._hall_steps.full_text().contains("DYNASTIC CAREER RECORD"):
 		_fail("Hall of Pharaohs overlay failed to open with career summary")
 		return
 	main_node.handle_back_request()
@@ -52,7 +52,7 @@ func _initialize() -> void:
 		return
 
 	# 1. Verify Custom Seed + Story Mode launch, Coronation decree, Guided Tutorial, Keyboard Shortcuts, and Save Slot
-	main_node._seed_input.text = "hatshepsut"
+	main_node._setup.seed_input.text = "hatshepsut"
 	var expected_seed: int = MainMenu.parse_seed_text("hatshepsut")
 	main_node._on_start_pressed()
 	await process_frame
@@ -116,11 +116,11 @@ func _initialize() -> void:
 		return
 	game._on_toggle_mute()
 	game._on_toggle_music()
-	if game._sfx.music_enabled or game._music_btn.text != "NoMus":
+	if game._sfx.music_enabled or game._music_btn.text != "Music: Off":
 		_fail("Music toggle did not disable ambient music and update button label")
 		return
 	game._on_toggle_haptics()
-	if game._sfx.haptics_enabled or game._haptics_btn.text != "NoVib":
+	if game._sfx.haptics_enabled or game._haptics_btn.text != "Vibration: Off":
 		_fail("Haptics toggle did not disable haptics and update button label")
 		return
 	game._board_view.spawn_popup(game._selected_id, "CAPTURED!", true)
@@ -149,10 +149,10 @@ func _initialize() -> void:
 	game._refresh_ui()
 
 	game.handle_shortcut_key(KEY_I)
-	if not game._intel_overlay.visible or game._intel_body.text.is_empty():
+	if not game._intel_overlay.visible or game._intel_steps.full_text().is_empty():
 		_fail("Keyboard I did not open Diplomacy & Intel drawer")
 		return
-	if not game._intel_body.text.contains("Active Resource Perks:") or not game._intel_body.text.contains("Story Campaign: 1/14"):
+	if not game._intel_steps.full_text().contains("Active Resource Perks:") or not game._intel_steps.full_text().contains("Story Campaign: 1/14"):
 		_fail("Diplomacy & Intel drawer missing Active Resource Perks or Story Campaign progress readout")
 		return
 	game.state.players[0]["treasury"] = 40
@@ -173,7 +173,7 @@ func _initialize() -> void:
 		_fail("Break Pact button did not terminate active Libya pact")
 		return
 	game.show_intel_tab(1)
-	if not game._intel_body.text.contains("TERRITORY CONTROL") or not game._intel_body.text.contains("ROYAL CHRONICLE"):
+	if not game._intel_steps.full_text().contains("TERRITORY CONTROL") or not game._intel_steps.full_text().contains("ROYAL CHRONICLE"):
 		_fail("Chronicle & Map Share tab failed to render territory bars and history")
 		return
 	# Android Back closes open overlay first, then opens Return-to-Menu confirmation
@@ -217,7 +217,7 @@ func _initialize() -> void:
 		return
 
 	# Verify 2-Tap Attack Confirmation (first tap arms reticle & odds, Esc disarms, second tap strikes)
-	if not game._confirm_attack or game._strike_mode_btn.text != "2-Tap":
+	if not game._confirm_attack or game._strike_mode_btn.text != "Strike: 2-Tap":
 		_fail("Expected 2-Tap strike confirmation enabled by default")
 		return
 	if not game._board_view.valid_targets.is_empty():
@@ -247,7 +247,7 @@ func _initialize() -> void:
 		if game._story_overlay.visible:
 			game._resolve_story_choice(0)
 	game._on_toggle_strike_mode()
-	if game._confirm_attack or game._strike_mode_btn.text != "1-Tap":
+	if game._confirm_attack or game._strike_mode_btn.text != "Strike: 1-Tap":
 		_fail("Strike mode toggle did not switch from 2-Tap to 1-Tap")
 		return
 	game._on_toggle_strike_mode()
@@ -349,7 +349,7 @@ func _initialize() -> void:
 	for sacred_id in [&"memphis", &"giza", &"heliopolis", &"thebes"]:
 		daily_game.state.nomes[sacred_id].owner_id = 0
 	daily_game.state.players[0]["monuments"] = MatchSimulator.MONUMENT_VICTORY_COUNT
-	if not daily_game._check_match_end() or not daily_game._result_summary.text.contains("CAMPAIGN TRAJECTORY") or not daily_game._result_summary.text.contains("Daily Royal Challenge:") or not daily_game._result_summary.text.contains("Royal Seals Unlocked"):
+	if not daily_game._check_match_end() or not daily_game._result_steps.full_text().contains("CAMPAIGN TRAJECTORY") or not daily_game._result_steps.full_text().contains("Daily Royal Challenge:") or not daily_game._result_steps.full_text().contains("Royal Seals Unlocked"):
 		_fail("Daily Royal Challenge victory missing CAMPAIGN TRAJECTORY, Daily Challenge summary, or Royal Seals")
 		return
 	main_node._on_return_to_menu()
@@ -359,11 +359,11 @@ func _initialize() -> void:
 		return
 
 	# Verify Blitz preset selection in MainMenu
-	main_node._on_preset_changed(1)
-	main_node._on_mode_changed(1)
-	main_node._on_lock_draft_pressed()
-	main_node._on_lock_draft_pressed()
-	if main_node._drafted_deities.size() != 2 or main_node._drafted_deities[0] == main_node._drafted_deities[1]:
+	main_node._setup.set_preset(1)
+	main_node._setup.set_mode(1)
+	main_node._setup.lock_draft()
+	main_node._setup.lock_draft()
+	if main_node._setup.drafted_deities.size() != 2 or main_node._setup.drafted_deities[0] == main_node._setup.drafted_deities[1]:
 		_fail("2P Hotseat draft did not lock 2 distinct deities")
 		return
 
@@ -395,7 +395,7 @@ func _initialize() -> void:
 	if not hs_game._check_match_end() or not hs_game._result_overlay.visible:
 		_fail("Monumental Works victory did not display ResultOverlay")
 		return
-	if not hs_game._result_summary.text.contains("FINAL STANDINGS") or not hs_game._result_summary.text.contains("Map Seed:"):
+	if not hs_game._result_steps.full_text().contains("FINAL STANDINGS") or not hs_game._result_steps.full_text().contains("Map Seed:"):
 		_fail("ResultOverlay missing 4-faction FINAL STANDINGS or Map Seed")
 		return
 	hs_game._on_copy_seed()
@@ -407,9 +407,162 @@ func _initialize() -> void:
 		_fail("Victory did not auto-record into Hall of Pharaohs RecordsAdapter")
 		return
 
+	main_node.queue_free()
+	await process_frame
+	if not await _verify_phone_layouts(main_packed):
+		return
+
 	StorageAdapter.delete_slot(0)
 	StorageAdapter.delete_slot(1)
 	SettingsAdapter.delete_settings()
 	RecordsAdapter.delete_records()
 	print("PASS: IntroScreen, Hall of Pharaohs, Daily Royal Challenge, Round Recap, Territory Sparklines, Victory Breakdown, Map Layers, Android Back modals, Codex, Save Slots, and 2P Hotseat verified!")
 	quit(0)
+
+## Every button and panel must sit inside the screen at real Android sizes.
+func _verify_phone_layouts(main_packed: PackedScene) -> bool:
+	for vp_size: Vector2i in [Vector2i(411, 914), Vector2i(400, 711), Vector2i(914, 411), Vector2i(731, 411), Vector2i(1600, 900)]:
+		SettingsAdapter.delete_settings()
+		var vp := SubViewport.new()
+		vp.size = vp_size
+		root.add_child(vp)
+		var menu := main_packed.instantiate() as MainMenu
+		vp.add_child(menu)
+		if not await _fits(vp, "home"):
+			return false
+		menu._codex_overlay.open(0)
+		for tab in range(3):
+			menu._codex_overlay.show_tab(tab)
+			if not await _fits(vp, "codex %d" % tab):
+				return false
+			var steps := menu._codex_overlay._steps
+			for page in range(steps.page_count()):
+				steps.go_to(page)
+				await process_frame
+				if steps._body_label.size.y > steps._scroll.size.y + 1.0:
+					_fail("Codex tab %d step %d needs scrolling at %s" % [tab, page + 1, vp_size])
+					return false
+		menu._codex_overlay.visible = false
+		menu._on_open_hall()
+		if not await _fits(vp, "hall"):
+			return false
+		menu._hall_overlay.visible = false
+
+		# New Reign: Next, Next, Next, Finish. Back undoes a step.
+		menu._setup.open()
+		for expected in range(4):
+			if menu._setup.step != expected or not await _fits(vp, "setup step %d" % (expected + 1)):
+				_fail("New Reign step %d failed at %s" % [expected + 1, vp_size])
+				return false
+			if expected == 3:
+				menu.handle_back_request()
+				if menu._setup.step != 2 or not menu._setup.drafted_deities.is_empty():
+					_fail("Back did not return to the patron step")
+					return false
+				menu._setup.go_next()
+			menu._setup.go_next()
+		var game := menu._active_game
+		if game == null or not await _fits(vp, "story"):
+			_fail("Finishing New Reign did not start a game at %s" % vp_size)
+			return false
+		game._resolve_story_choice(1)
+		game._on_next_front()
+		game._deploy_to_selected(1)
+		if not await _fits(vp, "game with guide"):
+			return false
+		game._tutorial_step = -1
+		game._round_recap_events = ["Horus +1 Nome", "Season → Peret", "Raid: Memphis", "Omen: High Flood"] as Array[String]
+		game._round_recap_focus_id = &"memphis"
+		game.show_command_tab(1)
+		game._refresh_ui()
+		if not await _fits(vp, "game with recap"):
+			return false
+		game._set_options_open(true)
+		if not await _fits(vp, "options"):
+			return false
+		game._on_save_pressed()
+		if game._options_overlay.visible or not await _fits(vp, "save"):
+			_fail("Save dialogue failed at %s" % vp_size)
+			return false
+		game._save_overlay.visible = false
+		game._on_toggle_intel()
+		if not await _fits(vp, "intel"):
+			return false
+		game._intel_overlay.visible = false
+		if not _verify_zoom(game):
+			return false
+		vp.queue_free()
+		await process_frame
+	return true
+
+func _fits(vp: SubViewport, label: String) -> bool:
+	for i in range(3):
+		await process_frame
+	var screen := Rect2(Vector2.ZERO, vp.size).grow(0.6)
+	for node in vp.find_children("*", "Control", true, false):
+		var ctrl := node as Control
+		if not (ctrl is Button or ctrl is PanelContainer) or not ctrl.is_visible_in_tree():
+			continue
+		if not screen.encloses(ctrl.get_global_rect()):
+			_fail("%s: %s is off-screen at %s (%s)" % [label, ctrl.name, vp.size, ctrl.get_global_rect()])
+			return false
+	return true
+
+func _verify_zoom(game: GameScreen) -> bool:
+	var board := game._board_view
+	board.reset_camera()
+	if not game._zoom_out_btn.disabled or game._zoom_in_btn.disabled:
+		_fail("Fitted map should only offer zooming in")
+		return false
+	game._zoom_in_btn.pressed.emit()
+	if not is_equal_approx(board._zoom, GameScreen.ZOOM_STEP) or game._zoom_out_btn.disabled:
+		_fail("Zoom + did not enlarge the map")
+		return false
+	# The map point under a pinch stays under the fingers.
+	board._compute_layout()
+	var focus: Vector2 = board._hex_centers[&"memphis"]
+	board.set_zoom(2.0, focus)
+	board._compute_layout()
+	if (board._hex_centers[&"memphis"] as Vector2).distance_to(focus) > 1.0:
+		_fail("Zooming did not keep the focused Nome in place")
+		return false
+	# Two-finger pinch, then lifting one finger must not make the map jump.
+	board.reset_camera()
+	var mid := board.size * 0.5
+	for i in range(2):
+		var down := InputEventScreenTouch.new()
+		down.index = i
+		down.pressed = true
+		down.position = mid + Vector2(-30.0 if i == 0 else 30.0, 0.0)
+		board._gui_input(down)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = mid + Vector2(90.0, 0.0)
+	board._gui_input(drag)
+	if not is_equal_approx(board._zoom, 2.0):
+		_fail("Pinch did not zoom the map (zoom=%.2f)" % board._zoom)
+		return false
+	var pan_before := board._pan_offset
+	var up := InputEventScreenTouch.new()
+	up.index = 1
+	up.position = drag.position
+	board._gui_input(up)
+	var nudge := InputEventScreenDrag.new()
+	nudge.index = 0
+	nudge.position = mid + Vector2(-30.0, 0.0)
+	board._gui_input(nudge)
+	if board._pan_offset.distance_to(pan_before) > 1.0:
+		_fail("Map jumped after lifting one finger from a pinch")
+		return false
+	up.index = 0
+	board._gui_input(up)
+	for i in range(12):
+		game._zoom_in_btn.pressed.emit()
+	if not is_equal_approx(board._zoom, BoardView.MAX_ZOOM) or not game._zoom_in_btn.disabled:
+		_fail("Zoom + should stop at the maximum zoom")
+		return false
+	game._reset_cam_btn.pressed.emit()
+	if not is_equal_approx(board._zoom, BoardView.MIN_ZOOM):
+		_fail("Fit did not restore the whole map")
+		return false
+	return true

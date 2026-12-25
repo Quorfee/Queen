@@ -25,6 +25,7 @@ var _using_video: bool = false
 @onready var _skip_label: Label = $CenterBox/IntroVBox/SkipLabel
 
 func _ready() -> void:
+	UiScale.attach(get_window())
 	var prefs := SettingsAdapter.load_settings()
 	dark_mode = bool(prefs["dark_mode"])
 	theme = ThemePalette.build_theme(dark_mode)

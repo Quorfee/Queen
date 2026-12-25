@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://ui/codex_overlay.gd" id="1_codex"]
+[ext_resource type="Script" path="res://ui/stepped_text.gd" id="2_steps"]
 
 [node name="CodexOverlay" type="CenterContainer"]
 visible = false
@@ -10,54 +11,52 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_codex")
+max_panel_width = 620.0
 
 [node name="CodexPanel" type="PanelContainer" parent="."]
-custom_minimum_size = Vector2(460, 520)
 layout_mode = 2
 
 [node name="CodexVBox" type="VBoxContainer" parent="CodexPanel"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="CodexTitle" type="Label" parent="CodexPanel/CodexVBox"]
+[node name="HeaderRow" type="HBoxContainer" parent="CodexPanel/CodexVBox"]
 layout_mode = 2
-text = "Royal Codex of the Two Lands"
-horizontal_alignment = 1
+
+[node name="CodexTitle" type="Label" parent="CodexPanel/CodexVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Royal Codex"
+clip_text = true
+
+[node name="CloseBtn" type="Button" parent="CodexPanel/CodexVBox/HeaderRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Close"
 
 [node name="TabsRow" type="HBoxContainer" parent="CodexPanel/CodexVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="TabRulesBtn" type="Button" parent="CodexPanel/CodexVBox/TabsRow"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Rules"
 
 [node name="TabSeasonsBtn" type="Button" parent="CodexPanel/CodexVBox/TabsRow"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Seasons"
 
 [node name="TabDeitiesBtn" type="Button" parent="CodexPanel/CodexVBox/TabsRow"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "12 Deities"
+text = "Deities"
 
-[node name="Scroll" type="ScrollContainer" parent="CodexPanel/CodexVBox"]
+[node name="Steps" type="VBoxContainer" parent="CodexPanel/CodexVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="BodyLabel" type="Label" parent="CodexPanel/CodexVBox/Scroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = ""
-autowrap_mode = 2
-
-[node name="CloseBtn" type="Button" parent="CodexPanel/CodexVBox"]
-custom_minimum_size = Vector2(0, 46)
-layout_mode = 2
-text = "Close Codex"
+script = ExtResource("2_steps")

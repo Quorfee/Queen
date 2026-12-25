@@ -36,7 +36,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="IntroVBox" type="VBoxContainer" parent="CenterBox"]
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 theme_override_constants/separation = 18
 
@@ -49,7 +49,7 @@ layout_mode = 2
 script = ExtResource("3_emblem")
 
 [node name="BannerRect" type="TextureRect" parent="CenterBox/IntroVBox"]
-custom_minimum_size = Vector2(440, 136)
+custom_minimum_size = Vector2(360, 111)
 layout_mode = 2
 texture = ExtResource("4_banner")
 expand_mode = 1

@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_test_bundled_fonts()
 	_test_border_resources_and_raids()
 	_test_safe_area_helper()
+	_test_ui_scale()
 	_test_nile_visual_helpers()
 	_test_counter_intel_betrayal_and_revolts()
 	_test_records_adapter()
@@ -432,6 +433,23 @@ func _test_safe_area_helper() -> void:
 	_assert_true(
 		int(empty["top"]) == 12 and int(empty["bottom"]) == 12 and int(empty["left"]) == 12 and int(empty["right"]) == 12,
 		"SafeAreaHelper falls back to base margin when safe area is unavailable"
+	)
+
+func _test_ui_scale() -> void:
+	_assert_true(
+		UiScale.short_side_for(Vector2i(1080, 2400), 420, true) == 411
+		and UiScale.short_side_for(Vector2i(2400, 1080), 420, true) == 411,
+		"UiScale gives a 1080p Android phone the same readable scale in both orientations"
+	)
+	_assert_true(
+		UiScale.short_side_for(Vector2i(720, 1600), 320, true) == UiScale.PHONE_MIN_SHORT
+		and UiScale.short_side_for(Vector2i(1600, 2560), 320, true) == UiScale.TABLET_MAX_SHORT,
+		"UiScale clamps small phones and tablets"
+	)
+	_assert_true(
+		UiScale.short_side_for(Vector2i(540, 960), 96, false) == 540
+		and UiScale.short_side_for(Vector2i(1920, 1080), 96, false) == UiScale.DESKTOP_MAX_SHORT,
+		"UiScale maps desktop windows close to 1:1"
 	)
 
 func _test_nile_visual_helpers() -> void:

@@ -46,21 +46,19 @@ static func compute_margins(
 		"bottom": base_margin + bottom_inset,
 	}
 
+## Margins (base plus display cutout insets) in the logical units of the control's viewport.
+static func margins_for(control: Control, base_margin: int = 10) -> Dictionary:
+	if control == null or DisplayServer.get_name() == "headless" or not OS.has_feature("mobile"):
+		return compute_margins(Rect2i(), Vector2i(), base_margin)
+	var vp_size: Vector2 = control.get_viewport_rect().size if control.is_inside_tree() else Vector2.ZERO
+	return compute_margins(
+		DisplayServer.get_display_safe_area(), DisplayServer.screen_get_size(), base_margin, vp_size
+	)
+
 static func apply_to_margin(margin: MarginContainer, base_margin: int = 10) -> void:
 	if margin == null:
 		return
-	var margins := {
-		"left": base_margin,
-		"top": base_margin,
-		"right": base_margin,
-		"bottom": base_margin,
-	}
-	if DisplayServer.get_name() != "headless":
-		var safe_rect: Rect2i = DisplayServer.get_display_safe_area()
-		var screen_size: Vector2i = DisplayServer.screen_get_size()
-		var vp_size: Vector2 = margin.get_viewport_rect().size if margin.is_inside_tree() else Vector2.ZERO
-		margins = compute_margins(safe_rect, screen_size, base_margin, vp_size)
-
+	var margins := margins_for(margin, base_margin)
 	margin.add_theme_constant_override("margin_left", int(margins["left"]))
 	margin.add_theme_constant_override("margin_top", int(margins["top"]))
 	margin.add_theme_constant_override("margin_right", int(margins["right"]))
