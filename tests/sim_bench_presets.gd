@@ -3,21 +3,31 @@ extends SceneTree
 
 ## Headless balance sweep across every Skirmish preset (Standard / Blitz / Shattered).
 ## Each preset runs GAMES_PER_PRESET 4-deity matches drawn from all 12 deities, and also
-## reports win rates, seat bias, game length and famines. Draw rate is a hard gate; deity win-rate
-## outliers are warnings (informational) until presets are tuned.
-## Usage: godot --headless --path . --script res://tests/sim_bench_presets.gd [-- --games=300]
+## reports win rates, seat bias, game length and famines. Draw rate, deity win rates and
+## seat win shares are all hard gates.
+## Usage: godot --headless --path . --script res://tests/sim_bench_presets.gd [-- --games=N] [--preset=0|1|2]
 
-const DEFAULT_GAMES := 300
+const DEFAULT_GAMES := 600
+const BLITZ_DEFAULT_GAMES := 1500 # Short games are quick but swingy, so sample more of them
 const MAX_WEEKS := 312
 const MIN_WIN_PCT := 12.0
 const MAX_WIN_PCT := 40.0
 const MAX_DRAW_PCT := 8.0
+const MIN_SEAT_PCT := 19.0
+const MAX_SEAT_PCT := 31.0
 
 func _initialize() -> void:
-	var games: int = DEFAULT_GAMES
+	var games_override: int = 0
+	var only_preset: int = -1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--games="):
-			games = maxi(24, int(a.get_slice("=", 1)))
+			games_override = maxi(24, int(a.get_slice("=", 1)))
+		elif a.begins_with("--preset="):
+			only_preset = int(a.get_slice("=", 1))
+			if only_preset < 0 or only_preset > 2:
+				push_error("Unknown preset %d (expected 0, 1 or 2)" % only_preset)
+				quit(1)
+				return
 
 	var deities := DeityRegistry.load_all_deities()
 	var seasons := DeityRegistry.load_seasons()
@@ -34,12 +44,17 @@ func _initialize() -> void:
 	]
 	var ok := true
 	for preset in presets:
+		if only_preset >= 0 and preset != only_preset:
+			continue
+		var games: int = BLITZ_DEFAULT_GAMES if preset == MatchSimulator.SkirmishPreset.BLITZ else DEFAULT_GAMES
+		if games_override > 0:
+			games = games_override
 		ok = _run_preset(preset, games, deities, seasons, order) and ok
 
 	if not ok:
 		quit(1)
 		return
-	print("PASS: All skirmish presets within healthy balance bands.")
+	print("PASS: Checked skirmish presets within healthy balance bands.")
 	quit(0)
 
 func _run_preset(preset: int, games: int, deities: Dictionary, seasons: Dictionary, order: Array) -> bool:
@@ -96,10 +111,16 @@ func _run_preset(preset: int, games: int, deities: Dictionary, seasons: Dictiona
 	if 100.0 * draws / games > MAX_DRAW_PCT:
 		push_error("[%s] draw rate %.1f%% exceeds %.1f%%" % [label, 100.0 * draws / games, MAX_DRAW_PCT])
 		ok = false
+	for seat in range(4):
+		var seat_pct: float = 100.0 * wins_by_seat[seat] / games
+		if seat_pct < MIN_SEAT_PCT or seat_pct > MAX_SEAT_PCT:
+			push_error("[%s] seat %d win share %.1f%% outside [%.1f%%, %.1f%%]" % [label, seat, seat_pct, MIN_SEAT_PCT, MAX_SEAT_PCT])
+			ok = false
 	for d_id in order:
 		var app: int = maxi(1, int(appearances[d_id]))
 		var pct: float = 100.0 * float(wins[d_id]) / float(app)
 		print("  %-8s | Games: %3d | Wins: %3d (%5.1f%%)" % [String(d_id).capitalize(), app, int(wins[d_id]), pct])
 		if pct < MIN_WIN_PCT or pct > MAX_WIN_PCT:
-			push_warning("[%s] %s win rate %.1f%% outside [%.1f%%, %.1f%%]" % [label, String(d_id).capitalize(), pct, MIN_WIN_PCT, MAX_WIN_PCT])
+			ok = false
+			push_error("[%s] %s win rate %.1f%% outside [%.1f%%, %.1f%%]" % [label, String(d_id).capitalize(), pct, MIN_WIN_PCT, MAX_WIN_PCT])
 	return ok

@@ -713,6 +713,33 @@ func _test_flood_presets_seals_and_music() -> void:
 	var owned_total := 0
 	for seat in range(4):
 		owned_total += MatchSimulator.get_owned_nomes(shat, seat).size()
+	var seat_nomes: Array[int] = []
+	for seat in range(4):
+		seat_nomes.append(MatchSimulator.get_owned_nomes(shat, seat).size())
+	_assert_true(seat_nomes == [10, 10, 11, 11], "Shattered leftover Nomes go to the last seats (%s)" % str(seat_nomes))
+	var caps_ok := true
+	for p in shat.players:
+		caps_ok = caps_ok and (p["deity"] as DeityData).defend_roll_mod <= MatchSimulator.SHATTERED_MAX_DEFEND_MOD
+	var bastet := DeityRegistry.instantiate_deity(&"bastet")
+	var bastet_lineup: Array[DeityData] = [bastet]
+	var shat_b := MatchSimulator.create_match_state(bastet_lineup, rng, [], AIController.Difficulty.MODERATE, false, MatchSimulator.SkirmishPreset.SHATTERED)
+	_assert_true(
+		caps_ok and (shat_b.players[0]["deity"] as DeityData).defend_roll_mod == 1 and bastet.defend_roll_mod == 3,
+		"Shattered caps Defend bonuses at +1 without mutating the deity template"
+	)
+
+	# Turn-order garrison applies to skirmish/hotseat only
+	var garrison_ok := true
+	for story in [false, true]:
+		var g_state := MatchSimulator.create_match_state(lineup, rng, [0], AIController.Difficulty.MODERATE, story)
+		for seat in range(4):
+			var total := 0
+			for n in MatchSimulator.get_owned_nomes(g_state, seat):
+				total += n.troops
+			var bonus: int = 0 if story else MatchSimulator.TURN_ORDER_GARRISON[seat]
+			garrison_ok = garrison_ok and total == 14 + bonus
+	_assert_true(garrison_ok, "Later seats open with +2/+3/+4 capital troops in skirmish, none in solo")
+
 	_assert_true(owned_total == 42, "Shattered Kingdom preset distributes all 42 playable Nomes at match start (%d)" % owned_total)
 
 	# 3. Annual NileFlood variance rolls on Akhet Week 1 and modulates Nile silt gain

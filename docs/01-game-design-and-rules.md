@@ -7,6 +7,9 @@
 - Up to **4 human and/or AI players**, drafting a patron deity in turn order.
 - **Single-Player Story Mode:** When all 3 opponents are AI, play as a rare female pharaoh pursuing hegemony, monumental works, and unification.
 
+- **Turn-order garrison (Hotseat only):** Seats 2, 3, and 4 open with +2, +3, and +4 troops in their capital, offsetting the first mover's tempo. Solo matches keep the player's first-move edge.
+- **Shattered preset:** All 42 Nomes start garrisoned, so Defend bonuses are capped at +1. In Hotseat, the two leftover Nomes go to the last two seats.
+
 ## Patron Deities (12 Total)
 Each deity modifies **Replenish**, **Attack**, and **Defend** rolls, rerolls, improvement costs, farmer recovery, catastrophe risk, and stealth exposure:
 1. **Ra** — Sun god & king of the gods; balanced sovereign baseline.
