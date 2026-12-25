@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
-[ext_resource type="Texture2D" path="res://branding/banners/queen-of-the-nile-by-quorfee/queen-of-the-nile-by-quorfee-banner-icon-left.png" id="2_banner"]
 [ext_resource type="Script" path="res://ui/animated_emblem.gd" id="3_emblem"]
 [ext_resource type="PackedScene" path="res://ui/codex_overlay.tscn" id="4_codex"]
+[ext_resource type="Script" path="res://ui/modal_overlay.gd" id="5_modal"]
+[ext_resource type="Script" path="res://ui/stepped_text.gd" id="6_steps"]
+[ext_resource type="PackedScene" path="res://ui/setup_wizard.tscn" id="7_setup"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -23,7 +25,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.168627, 0.113725, 0.0784314, 1)
 
-[node name="MenuLayer" type="CenterContainer" parent="."]
+[node name="MenuLayer" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -31,153 +33,79 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="MenuMargin" type="MarginContainer" parent="MenuLayer"]
-custom_minimum_size = Vector2(520, 0)
+[node name="HomeBox" type="BoxContainer" parent="MenuLayer"]
 layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 18
+theme_override_constants/separation = 16
+vertical = true
 
-[node name="MenuVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="HeroRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 12
-
-[node name="AnimatedEmblem" type="Control" parent="MenuLayer/MenuMargin/MenuVBox/HeroRow"]
-custom_minimum_size = Vector2(88, 88)
-layout_mode = 2
-script = ExtResource("3_emblem")
-
-[node name="BannerRect" type="TextureRect" parent="MenuLayer/MenuMargin/MenuVBox/HeroRow"]
-custom_minimum_size = Vector2(340, 112)
+[node name="HeroBox" type="VBoxContainer" parent="MenuLayer/HomeBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-texture = ExtResource("2_banner")
-expand_mode = 1
-stretch_mode = 5
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+alignment = 1
 
-[node name="TaglineLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox"]
+[node name="AnimatedEmblem" type="Control" parent="MenuLayer/HomeBox/HeroBox"]
+custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("3_emblem")
+
+[node name="TitleLabel" type="Label" parent="MenuLayer/HomeBox/HeroBox"]
+layout_mode = 2
+text = "Queen of the Nile"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="TaglineLabel" type="Label" parent="MenuLayer/HomeBox/HeroBox"]
 layout_mode = 2
 text = "42 Nomes · 12 Patron Deities · Akhet, Peret & Shemu"
 horizontal_alignment = 1
+autowrap_mode = 2
 
-[node name="SetupPanel" type="PanelContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
+[node name="HomeButtons" type="VBoxContainer" parent="MenuLayer/HomeBox"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 10
 
-[node name="SetupVBox" type="VBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel"]
+[node name="NewReignBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "New Reign"
+
+[node name="ContinueBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+text = "Load Campaign"
+
+[node name="DailyChallengeBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "Daily Royal Challenge"
+autowrap_mode = 2
+
+[node name="LibraryRow" type="HBoxContainer" parent="MenuLayer/HomeBox/HomeButtons"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="ConfigRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ModeOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
-custom_minimum_size = Vector2(0, 44)
+[node name="CodexBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons/LibraryRow"]
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="DiffOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="PresetOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ThemeBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/ConfigRow"]
-custom_minimum_size = Vector2(82, 44)
-layout_mode = 2
-text = "Light"
-
-[node name="DraftStatusLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-text = "Seat I (Queen Hatshepsut) — Choose Patron Deity"
-autowrap_mode = 2
-
-[node name="DraftRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="DeityOption" type="OptionButton" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="LockDraftBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow"]
-visible = false
-custom_minimum_size = Vector2(110, 44)
-layout_mode = 2
-text = "Draft Seat"
-
-[node name="ResetDraftBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/DraftRow"]
-visible = false
-custom_minimum_size = Vector2(72, 44)
-layout_mode = 2
-text = "Reset"
-
-[node name="DeityLoreLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-text = "Ra — Sun god and king of the gods."
-autowrap_mode = 2
-
-[node name="DeityStatsLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-text = "Replenish +1 | Attack +1 | Defend +1"
-autowrap_mode = 2
-
-[node name="RosterLabel" type="Label" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-text = "Roster: I Ra · II AI · III AI · IV AI"
-autowrap_mode = 2
-
-[node name="SeedRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="SeedInput" type="LineEdit" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Map Seed (blank = random)"
-
-[node name="CodexBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
-custom_minimum_size = Vector2(92, 42)
-layout_mode = 2
 text = "Codex"
 
-[node name="HallBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/SetupPanel/SetupVBox/SeedRow"]
-custom_minimum_size = Vector2(82, 42)
+[node name="HallBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons/LibraryRow"]
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Hall"
 
-[node name="ButtonsRow" type="HBoxContainer" parent="MenuLayer/MenuMargin/MenuVBox"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="StartBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/ButtonsRow"]
-custom_minimum_size = Vector2(0, 50)
+[node name="ThemeBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons/LibraryRow"]
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Begin Reign"
-
-[node name="ContinueBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox/ButtonsRow"]
-custom_minimum_size = Vector2(0, 50)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Load Campaign"
-
-[node name="DailyChallengeBtn" type="Button" parent="MenuLayer/MenuMargin/MenuVBox"]
-custom_minimum_size = Vector2(0, 46)
-layout_mode = 2
-text = "Daily Royal Challenge"
+text = "Light"
 
 [node name="LoadOverlay" type="CenterContainer" parent="."]
 visible = false
@@ -187,9 +115,10 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("5_modal")
+max_panel_width = 480.0
 
 [node name="LoadPanel" type="PanelContainer" parent="LoadOverlay"]
-custom_minimum_size = Vector2(460, 0)
 layout_mode = 2
 
 [node name="LoadVBox" type="VBoxContainer" parent="LoadOverlay/LoadPanel"]
@@ -205,26 +134,34 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Autosave: Empty"
+autowrap_mode = 2
 
 [node name="SlotBtn1" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Slot 1: Empty"
+autowrap_mode = 2
 
 [node name="SlotBtn2" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Slot 2: Empty"
+autowrap_mode = 2
 
 [node name="SlotBtn3" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Slot 3: Empty"
+autowrap_mode = 2
 
 [node name="LoadCloseBtn" type="Button" parent="LoadOverlay/LoadPanel/LoadVBox"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Cancel"
+
+[node name="SetupWizard" parent="." instance=ExtResource("7_setup")]
+visible = false
+layout_mode = 1
 
 [node name="CodexOverlay" parent="." instance=ExtResource("4_codex")]
 layout_mode = 1
@@ -237,9 +174,10 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("5_modal")
+max_panel_width = 400.0
 
 [node name="ConfirmExitPanel" type="PanelContainer" parent="ConfirmExitOverlay"]
-custom_minimum_size = Vector2(380, 0)
 layout_mode = 2
 
 [node name="ConfirmExitVBox" type="VBoxContainer" parent="ConfirmExitOverlay/ConfirmExitPanel"]
@@ -275,32 +213,31 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("5_modal")
+max_panel_width = 620.0
 
 [node name="HallPanel" type="PanelContainer" parent="HallOverlay"]
-custom_minimum_size = Vector2(520, 480)
 layout_mode = 2
 
 [node name="HallVBox" type="VBoxContainer" parent="HallOverlay/HallPanel"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="HallTitle" type="Label" parent="HallOverlay/HallPanel/HallVBox"]
+[node name="HeaderRow" type="HBoxContainer" parent="HallOverlay/HallPanel/HallVBox"]
 layout_mode = 2
-text = "Hall of Pharaohs"
-horizontal_alignment = 1
 
-[node name="HallScroll" type="ScrollContainer" parent="HallOverlay/HallPanel/HallVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="HallBody" type="Label" parent="HallOverlay/HallPanel/HallVBox/HallScroll"]
+[node name="HallTitle" type="Label" parent="HallOverlay/HallPanel/HallVBox/HeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = ""
-autowrap_mode = 2
+text = "Hall of Pharaohs"
+clip_text = true
 
-[node name="HallCloseBtn" type="Button" parent="HallOverlay/HallPanel/HallVBox"]
-custom_minimum_size = Vector2(0, 46)
+[node name="HallCloseBtn" type="Button" parent="HallOverlay/HallPanel/HallVBox/HeaderRow"]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Close"
+
+[node name="HallSteps" type="VBoxContainer" parent="HallOverlay/HallPanel/HallVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("6_steps")

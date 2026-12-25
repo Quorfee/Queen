@@ -1,8 +1,8 @@
 # res://ui/codex_overlay.gd
 class_name CodexOverlay
-extends CenterContainer
+extends ModalOverlay
 
-## Reusable two-tone Rules, Nile Seasons, and 12-Deity Codex modal.
+## Reusable stepped Rules, Nile Seasons, and 12-Deity Codex modal.
 ## Embedded in both MainMenu and GameScreen so players can inspect game rules
 ## and every patron deity's exact modifiers at any time offline.
 
@@ -11,20 +11,23 @@ signal closed
 @onready var _tab_rules_btn: Button = $CodexPanel/CodexVBox/TabsRow/TabRulesBtn
 @onready var _tab_seasons_btn: Button = $CodexPanel/CodexVBox/TabsRow/TabSeasonsBtn
 @onready var _tab_deities_btn: Button = $CodexPanel/CodexVBox/TabsRow/TabDeitiesBtn
-@onready var _body_label: Label = $CodexPanel/CodexVBox/Scroll/BodyLabel
-@onready var _close_btn: Button = $CodexPanel/CodexVBox/CloseBtn
+@onready var _steps: SteppedText = $CodexPanel/CodexVBox/Steps
+@onready var _close_btn: Button = $CodexPanel/CodexVBox/HeaderRow/CloseBtn
 
 var _active_tab: int = 0
 
 func _ready() -> void:
+	super()
 	_tab_rules_btn.pressed.connect(func() -> void: show_tab(0))
 	_tab_seasons_btn.pressed.connect(func() -> void: show_tab(1))
 	_tab_deities_btn.pressed.connect(func() -> void: show_tab(2))
-	_close_btn.pressed.connect(func() -> void:
-		visible = false
-		closed.emit()
-	)
+	_close_btn.pressed.connect(_close)
+	_steps.finished.connect(_close)
 	show_tab(0)
+
+func _close() -> void:
+	visible = false
+	closed.emit()
 
 func open(tab_idx: int = 0) -> void:
 	visible = true
@@ -38,14 +41,14 @@ func show_tab(tab_idx: int) -> void:
 
 	match _active_tab:
 		0:
-			_body_label.text = _build_rules_text()
+			_steps.set_text(_build_rules_text())
 		1:
-			_body_label.text = _build_seasons_text()
+			_steps.set_text(_build_seasons_text())
 		2:
-			_body_label.text = _build_deities_text()
+			_steps.set_text(_build_deities_text())
 
 static func _build_rules_text() -> String:
-	return (
+	var text := (
 		"GOAL — THREE PATHS TO THE DOUBLE CROWN\n"
 		+ "• Military Unification: Control 24 of the 42 playable Nomes.\n"
 		+ "• Monumental Works: Raise 5 Monuments while holding 4+ Sacred Sites (◆/▲).\n"
@@ -59,7 +62,15 @@ static func _build_rules_text() -> String:
 		+ "MODES & RECORDS\n"
 		+ "• Skirmish Presets: Standard (24 Nomes), Blitz (18 Nomes / 4 Monuments, 32g start), or Shattered Kingdom (all 42 Nomes contested from Turn 1).\n"
 		+ "• Daily Royal Challenge & Royal Seals: Offline calendar-seeded campaign with rotating featured Patron Deity, streak tracking, and 10 unlockable Royal Seals in Hall of Pharaohs.\n\n"
-		+ "DESKTOP KEYBOARD SHORTCUTS\n"
+		+ "MAP SYMBOLS\n"
+		+ "• ▲ Pyramid   ·   ◆ Sacred Site   ·   ~ Port\n"
+		+ "• □ Border Nome   ·   ● Low Grain\n"
+		+ "• Pinch, or tap + and −, to zoom. Drag to move the map, and tap Fit to see all of it."
+	)
+	if OS.has_feature("mobile"):
+		return text
+	return text + (
+		"\n\nDESKTOP KEYBOARD SHORTCUTS\n"
 		+ "• N: Next Front   ·   H: Advisor Hint   ·   M: Map Layer   ·   F: Fortify   ·   U: Undo Levy\n"
 		+ "• I: Intel / Territory History   ·   C: Royal Codex   ·   Enter: End Turn\n"
 		+ "• + / −: Zoom Map   ·   0: Fit Map   ·   Esc: Disarm Target / Close Modal"
@@ -91,7 +102,7 @@ static func _build_deities_text() -> String:
 		if d == null:
 			continue
 		var ai_title: String = String(AIController.get_deity_personality(d.id)["title"])
-		lines.append("• %s [%s] — %s\n  Repl %+d | Atk %+d | Def %+d | Rerolls %d | Cost ×%.2f | Recov ×%.2f | Risk ×%.2f | Stealth ×%.2f" % [
+		lines.append("• %s [%s] — %s\n  Levies %+d · Attack %+d · Defence %+d · Rerolls %d\n  Cost ×%.2f · Recovery ×%.2f · Risk ×%.2f · Stealth ×%.2f" % [
 			d.display_name, ai_title, d.lore_summary,
 			d.replenish_roll_mod, d.attack_roll_mod, d.defend_roll_mod, d.rerolls_per_turn,
 			d.improvement_cost_mult, d.farmer_recovery_mult, d.catastrophe_risk_mult, d.stealth_exposure_mult

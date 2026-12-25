@@ -1,0 +1,126 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/setup_wizard.gd" id="1_setup"]
+
+[node name="SetupWizard" type="CenterContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_setup")
+max_panel_width = 720.0
+
+[node name="SetupPanel" type="PanelContainer" parent="."]
+layout_mode = 2
+
+[node name="SetupVBox" type="VBoxContainer" parent="SetupPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="SetupPanel/SetupVBox"]
+layout_mode = 2
+
+[node name="StepTitle" type="Label" parent="SetupPanel/SetupVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Who will rule?"
+clip_text = true
+
+[node name="CancelBtn" type="Button" parent="SetupPanel/SetupVBox/HeaderRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Cancel"
+
+[node name="StepScroll" type="ScrollContainer" parent="SetupPanel/SetupVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="StepStack" type="MarginContainer" parent="SetupPanel/SetupVBox/StepScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ModeGrid" type="GridContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack"]
+layout_mode = 2
+columns = 1
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="RivalsBox" type="VBoxContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="DiffLabel" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/RivalsBox"]
+layout_mode = 2
+text = "Rival strength"
+
+[node name="DiffRow" type="HBoxContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack/RivalsBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PresetLabel" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/RivalsBox"]
+layout_mode = 2
+text = "Map"
+
+[node name="PresetRow" type="HBoxContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack/RivalsBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PresetInfo" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/RivalsBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+[node name="PatronBox" type="BoxContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+vertical = true
+
+[node name="DeityGrid" type="GridContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack/PatronBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="DeityInfo" type="VBoxContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack/PatronBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="DeityLoreLabel" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/PatronBox/DeityInfo"]
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+[node name="DeityStatsLabel" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/PatronBox/DeityInfo"]
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+[node name="ReviewBox" type="VBoxContainer" parent="SetupPanel/SetupVBox/StepScroll/StepStack"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="RosterLabel" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/ReviewBox"]
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+[node name="SeedLabel" type="Label" parent="SetupPanel/SetupVBox/StepScroll/StepStack/ReviewBox"]
+layout_mode = 2
+text = "Map seed (leave blank for a random map)"
+autowrap_mode = 2
+
+[node name="SeedInput" type="LineEdit" parent="SetupPanel/SetupVBox/StepScroll/StepStack/ReviewBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+placeholder_text = "Random"

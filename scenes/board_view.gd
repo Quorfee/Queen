@@ -10,11 +10,15 @@ signal nome_selected(nome_id: StringName)
 signal nome_hovered(nome_id: StringName)
 signal attack_requested(from_id: StringName, to_id: StringName)
 signal fortify_requested(from_id: StringName, to_id: StringName)
+signal zoom_changed(zoom: float)
 
 enum MapLayer { FACTIONS = 0, GRANARY = 1, SACRED_RESOURCES = 2 }
 
 const SQRT3 := 1.7320508075688772
 const TAP_SLOP_PX := 14.0
+const MIN_ZOOM := 1.0
+const MAX_ZOOM := 4.0
+const EDGE_PAN_PX := 60.0 # Extra travel so edge Nomes can clear the zoom buttons
 
 var state: TurnState = null
 var dark_mode: bool = false
@@ -39,6 +43,8 @@ var _hex_centers: Dictionary = {} # StringName -> Vector2
 var _touches: Dictionary = {} # int -> Vector2
 var _pinch_start_dist: float = 0.0
 var _pinch_start_zoom: float = 1.0
+var _pinch_last_mid: Vector2 = Vector2.ZERO
+var _map_extent: Vector2 = Vector2.ZERO # Unzoomed pixel size of the fitted map
 var _touch_moved: bool = false
 
 # Expanding ring, march arrow, and floating combat/civic popup feedback
@@ -52,7 +58,11 @@ var _popups: Array[Dictionary] = [] # [{nome_id, text, timer, max_time, is_major
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	resized.connect(queue_redraw)
+	resized.connect(func() -> void:
+		_compute_layout()
+		_clamp_pan()
+		queue_redraw()
+	)
 
 func _process(delta: float) -> void:
 	var needs_redraw := false
@@ -149,9 +159,10 @@ func spawn_popup(nome_id: StringName, text: String, is_major: bool = false) -> v
 	queue_redraw()
 
 func reset_camera() -> void:
-	_zoom = 1.0
+	_zoom = MIN_ZOOM
 	_pan_offset = Vector2.ZERO
 	queue_redraw()
+	zoom_changed.emit(_zoom)
 
 func focus_nome(nome_id: StringName) -> void:
 	if state == null or not state.nomes.has(nome_id):
@@ -164,15 +175,30 @@ func focus_nome(nome_id: StringName) -> void:
 		flash_nome(nome_id)
 		queue_redraw()
 
-func adjust_zoom(delta_factor: float) -> void:
-	_zoom = clampf(_zoom * delta_factor, 0.70, 2.50)
+## Zooms by a factor, keeping the map point under `focus` where it is
+## (the centre of the view when no focus is given).
+func adjust_zoom(delta_factor: float, focus: Vector2 = Vector2.INF) -> void:
+	set_zoom(_zoom * delta_factor, focus)
+
+func set_zoom(new_zoom: float, focus: Vector2 = Vector2.INF) -> void:
+	var target: float = clampf(new_zoom, MIN_ZOOM, MAX_ZOOM)
+	var from_center: Vector2 = Vector2.ZERO if focus == Vector2.INF else focus - size * 0.5
+	_pan_offset = from_center + (_pan_offset - from_center) * (target / _zoom)
+	_zoom = target
 	_clamp_pan()
 	queue_redraw()
+	zoom_changed.emit(_zoom)
+
+func can_zoom_in() -> bool:
+	return _zoom < MAX_ZOOM - 0.001
+
+func can_zoom_out() -> bool:
+	return _zoom > MIN_ZOOM + 0.001
 
 func _clamp_pan() -> void:
-	var max_pan := size * 0.55 * _zoom
-	_pan_offset.x = clampf(_pan_offset.x, -max_pan.x, max_pan.x)
-	_pan_offset.y = clampf(_pan_offset.y, -max_pan.y, max_pan.y)
+	var slack: Vector2 = (_map_extent * _zoom - size) * 0.5
+	var max_pan := Vector2(maxf(0.0, slack.x) + EDGE_PAN_PX, maxf(0.0, slack.y) + EDGE_PAN_PX)
+	_pan_offset = _pan_offset.clamp(-max_pan, max_pan)
 
 func _gui_input(event: InputEvent) -> void:
 	if state == null:
@@ -192,9 +218,14 @@ func _gui_input(event: InputEvent) -> void:
 				var pts := _touches.values()
 				_pinch_start_dist = maxf(1.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
 				_pinch_start_zoom = _zoom
+				_pinch_last_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 		else:
 			var was_single_tap: bool = (_touches.size() == 1 and not _touch_moved)
 			_touches.erase(st.index)
+			if _touches.size() == 1:
+				# One finger left after a pinch: carry on panning from here without a jump.
+				_drag_start = _touches.values()[0]
+				_pan_start = _pan_offset
 			if was_single_tap:
 				_handle_tap(st.position)
 		accept_event()
@@ -215,9 +246,10 @@ func _gui_input(event: InputEvent) -> void:
 			_touch_moved = true
 			var pts := _touches.values()
 			var cur_dist: float = maxf(1.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
-			_zoom = clampf(_pinch_start_zoom * (cur_dist / _pinch_start_dist), 0.70, 2.50)
-			_clamp_pan()
-			queue_redraw()
+			var mid: Vector2 = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
+			_pan_offset += mid - _pinch_last_mid
+			_pinch_last_mid = mid
+			set_zoom(_pinch_start_zoom * (cur_dist / _pinch_start_dist), mid)
 		accept_event()
 		return
 
@@ -228,10 +260,10 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			adjust_zoom(1.12)
+			adjust_zoom(1.12, mb.position)
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			adjust_zoom(0.89)
+			adjust_zoom(1.0 / 1.12, mb.position)
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
 			if mb.pressed:
@@ -321,6 +353,7 @@ func _compute_layout() -> void:
 		return
 
 	_hex_radius = minf(avail.x / span.x, avail.y / span.y)
+	_map_extent = span * _hex_radius
 	var scaled_r: float = _hex_radius * _zoom
 	var raw_center: Vector2 = (min_pt + max_pt) * 0.5
 	var view_center: Vector2 = size * 0.5 + _pan_offset

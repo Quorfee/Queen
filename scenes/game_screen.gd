@@ -8,6 +8,8 @@ extends Control
 
 signal return_to_menu_requested
 
+const ZOOM_STEP := 1.35
+
 enum CommitMode { MAX, HALF, SAFE }
 
 var state: TurnState = null
@@ -55,49 +57,62 @@ var _territory_history: Array[Dictionary] = []
 @onready var _sfx: SoundFX = $SoundFX
 @onready var _bg_rect: ColorRect = $BgRect
 @onready var _root_margin: MarginContainer = $RootMargin
-@onready var _header_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HeaderLabel
-@onready var _stats_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/StatsLabel
-@onready var _season_timeline: SeasonTimelineBar = $RootMargin/MainVBox/TopBar/TopVBox/SeasonTimelineBar
-@onready var _tutorial_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow
-@onready var _tutorial_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialLabel
-@onready var _tutorial_skip_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TutorialRow/TutorialSkipBtn
-@onready var _recap_row: HBoxContainer = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow
-@onready var _recap_label: Label = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapLabel
-@onready var _recap_ping_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapPingBtn
-@onready var _recap_history_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapHistoryBtn
-@onready var _recap_dismiss_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/RecapRow/RecapDismissBtn
-@onready var _codex_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/CodexBtn
-@onready var _intel_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/IntelBtn
-@onready var _mute_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MuteBtn
-@onready var _music_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MusicBtn
-@onready var _haptics_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/HapticsBtn
-@onready var _theme_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/ThemeBtn
-@onready var _save_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/SaveBtn
-@onready var _menu_btn: Button = $RootMargin/MainVBox/TopBar/TopVBox/TopRow/MenuBtn
+@onready var _header_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TopRow/HeaderLabel
+@onready var _stats_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/StatsLabel
+@onready var _season_timeline: SeasonTimelineBar = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/SeasonTimelineBar
+@onready var _tutorial_row: HBoxContainer = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TutorialRow
+@onready var _tutorial_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TutorialRow/TutorialLabel
+@onready var _tutorial_skip_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TutorialRow/TutorialSkipBtn
+@onready var _recap_row: VBoxContainer = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/RecapRow
+@onready var _recap_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/RecapRow/RecapLabel
+@onready var _recap_ping_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/RecapRow/RecapButtons/RecapPingBtn
+@onready var _recap_history_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/RecapRow/RecapButtons/RecapHistoryBtn
+@onready var _recap_dismiss_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/RecapRow/RecapButtons/RecapDismissBtn
+@onready var _codex_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TopRow/NavRow/CodexBtn
+@onready var _intel_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TopRow/NavRow/IntelBtn
+@onready var _mute_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/MuteBtn
+@onready var _music_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/MusicBtn
+@onready var _haptics_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/HapticsBtn
+@onready var _theme_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/ThemeBtn
+@onready var _save_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/SaveBtn
+@onready var _menu_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/MenuBtn
 @onready var _content_split: BoxContainer = $RootMargin/MainVBox/ContentSplit
-@onready var _standings_label: Label = $RootMargin/MainVBox/ContentSplit/BoardPane/StandingsLabel
-@onready var _board_view: BoardView = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardView
-@onready var _map_layer_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/MapLayerBtn
-@onready var _strike_mode_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/StrikeModeBtn
-@onready var _ai_speed_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/AISpeedBtn
-@onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/NextFrontBtn
-@onready var _hint_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/HintBtn
-@onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomInBtn
-@onready var _zoom_out_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ZoomOutBtn
-@onready var _reset_cam_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardControls/ResetCamBtn
+@onready var _standings_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/StandingsLabel
+@onready var _board_view: BoardView = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/BoardView
+@onready var _map_layer_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/MapTools/MapLayerBtn
+@onready var _strike_mode_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/StrikeModeBtn
+@onready var _ai_speed_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsGrid/AISpeedBtn
+@onready var _next_front_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/MapTools/NextFrontBtn
+@onready var _hint_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/MapTools/HintBtn
+@onready var _zoom_in_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/ZoomControls/ZoomInBtn
+@onready var _zoom_out_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/ZoomControls/ZoomOutBtn
+@onready var _reset_cam_btn: Button = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/ZoomControls/ResetCamBtn
+@onready var _map_tools: VBoxContainer = $RootMargin/MainVBox/ContentSplit/BoardPane/BoardArea/MapTools
+@onready var _top_bar: PanelContainer = $RootMargin/MainVBox/ContentSplit/TopBar
+@onready var _top_scroll: ScrollContainer = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll
+@onready var _top_vbox: VBoxContainer = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox
+@onready var _top_row: BoxContainer = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TopRow
+@onready var _options_btn: Button = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TopRow/NavRow/OptionsBtn
+@onready var _options_overlay: ModalOverlay = $OptionsOverlay
+@onready var _options_close_btn: Button = $OptionsOverlay/OptionsPanel/OptionsVBox/OptionsCloseBtn
+@onready var _info_scroll: ScrollContainer = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/InfoScroll
+@onready var _tab_army_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CommandTabsRow/TabArmyBtn
+@onready var _tab_realm_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CommandTabsRow/TabRealmBtn
+@onready var _army_box: VBoxContainer = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ArmyBox
+@onready var _realm_box: VBoxContainer = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/RealmBox
 @onready var _command_panel: PanelContainer = $RootMargin/MainVBox/ContentSplit/CommandPanel
-@onready var _nome_info_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/NomeInfoLabel
-@onready var _battle_report_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/BattleReportLabel
-@onready var _chronicle_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ChronicleLabel
-@onready var _deploy_one_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/DeployOneBtn
-@onready var _deploy_all_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/DeployAllBtn
-@onready var _undo_levy_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/UndoLevyBtn
-@onready var _commit_mode_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/CommitModeBtn
-@onready var _fortify_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/MilitaryRow/FortifyBtn
-@onready var _granary_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CivicRow/GranaryBtn
-@onready var _monument_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CivicRow/MonumentBtn
-@onready var _open_pact_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CivicRow/OpenPactBtn
-@onready var _stealth_pact_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/CivicRow/StealthPactBtn
+@onready var _nome_info_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/InfoScroll/InfoVBox/NomeInfoLabel
+@onready var _battle_report_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/InfoScroll/InfoVBox/ReportSlot/BattleReportLabel
+@onready var _chronicle_label: Label = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/InfoScroll/InfoVBox/ChronicleLabel
+@onready var _deploy_one_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ArmyBox/MilitaryRow/DeployOneBtn
+@onready var _deploy_all_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ArmyBox/MilitaryRow/DeployAllBtn
+@onready var _undo_levy_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ArmyBox/MilitaryRow/UndoLevyBtn
+@onready var _commit_mode_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ArmyBox/StrikeRow/CommitModeBtn
+@onready var _fortify_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/ArmyBox/StrikeRow/FortifyBtn
+@onready var _granary_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/RealmBox/CivicRow/GranaryBtn
+@onready var _monument_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/RealmBox/CivicRow/MonumentBtn
+@onready var _open_pact_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/RealmBox/PactRow/OpenPactBtn
+@onready var _stealth_pact_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/RealmBox/PactRow/StealthPactBtn
 @onready var _end_turn_btn: Button = $RootMargin/MainVBox/ContentSplit/CommandPanel/CommandVBox/EndTurnBtn
 
 @onready var _handoff_overlay: CenterContainer = $HandoffOverlay
@@ -113,19 +128,20 @@ var _territory_history: Array[Dictionary] = []
 
 @onready var _result_overlay: CenterContainer = $ResultOverlay
 @onready var _result_title: Label = $ResultOverlay/ResultPanel/ResultVBox/ResultTitle
-@onready var _result_summary: Label = $ResultOverlay/ResultPanel/ResultVBox/ResultSummary
-@onready var _copy_seed_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/CopySeedBtn
-@onready var _play_again_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/PlayAgainBtn
-@onready var _result_menu_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultButtons/ResultMenuBtn
+@onready var _result_steps: SteppedText = $ResultOverlay/ResultPanel/ResultVBox/ResultSteps
+@onready var _result_actions: VBoxContainer = $ResultOverlay/ResultPanel/ResultVBox/ResultActions
+@onready var _copy_seed_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultActions/CopySeedBtn
+@onready var _play_again_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultActions/PlayAgainBtn
+@onready var _result_menu_btn: Button = $ResultOverlay/ResultPanel/ResultVBox/ResultActions/ResultMenuBtn
 
 @onready var _intel_overlay: CenterContainer = $IntelOverlay
 @onready var _tab_diplomacy_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow/TabDiplomacyBtn
 @onready var _tab_chronicle_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelTabsRow/TabChronicleBtn
-@onready var _intel_body: Label = $IntelOverlay/IntelPanel/IntelVBox/IntelScroll/IntelBody
+@onready var _intel_steps: SteppedText = $IntelOverlay/IntelPanel/IntelVBox/IntelSteps
 @onready var _intel_actions_row: HBoxContainer = $IntelOverlay/IntelPanel/IntelVBox/IntelActionsRow
 @onready var _scout_rivals_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelActionsRow/ScoutRivalsBtn
 @onready var _break_pact_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelActionsRow/BreakPactBtn
-@onready var _intel_close_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/IntelCloseBtn
+@onready var _intel_close_btn: Button = $IntelOverlay/IntelPanel/IntelVBox/HeaderRow/IntelCloseBtn
 
 @onready var _save_overlay: CenterContainer = $SaveOverlay
 @onready var _save_close_btn: Button = $SaveOverlay/SavePanel/SaveVBox/SaveCloseBtn
@@ -171,6 +187,7 @@ func _ready() -> void:
 		_tutorial_step = -1
 		_tutorial_seen = true
 		_tutorial_row.visible = false
+		_refresh_notice_space()
 		_save_preferences()
 	)
 	_recap_ping_btn.pressed.connect(func() -> void:
@@ -189,6 +206,7 @@ func _ready() -> void:
 	_recap_dismiss_btn.pressed.connect(func() -> void:
 		_recap_dismissed = true
 		_recap_row.visible = false
+		_refresh_notice_space()
 		_sfx.play_select()
 	)
 	_intel_btn.pressed.connect(_on_toggle_intel)
@@ -200,6 +218,16 @@ func _ready() -> void:
 		_intel_overlay.visible = false
 		_refresh_ui()
 	)
+	_intel_steps.finished.connect(func() -> void:
+		_intel_overlay.visible = false
+		_refresh_ui()
+	)
+	_result_steps.finished.connect(show_result_actions)
+	_options_btn.pressed.connect(func() -> void: _set_options_open(true))
+	_options_close_btn.pressed.connect(func() -> void: _set_options_open(false))
+	_tab_army_btn.pressed.connect(func() -> void: show_command_tab(0))
+	_tab_realm_btn.pressed.connect(func() -> void: show_command_tab(1))
+	_board_view.zoom_changed.connect(_on_zoom_changed)
 	_save_close_btn.pressed.connect(func() -> void:
 		_save_overlay.visible = false
 		_refresh_ui()
@@ -222,8 +250,8 @@ func _ready() -> void:
 	_end_turn_stay_btn.pressed.connect(_on_confirm_end_turn_stay)
 	_next_front_btn.pressed.connect(_on_next_front)
 	_hint_btn.pressed.connect(_on_advisor_hint)
-	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.18))
-	_zoom_out_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(0.84))
+	_zoom_in_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(ZOOM_STEP))
+	_zoom_out_btn.pressed.connect(func() -> void: _board_view.adjust_zoom(1.0 / ZOOM_STEP))
 	_reset_cam_btn.pressed.connect(func() -> void: _board_view.reset_camera())
 	_deploy_one_btn.pressed.connect(func() -> void: _deploy_to_selected(1))
 	_deploy_all_btn.pressed.connect(func() -> void: _deploy_to_selected(-1))
@@ -246,13 +274,13 @@ func _ready() -> void:
 
 	var prefs := SettingsAdapter.load_settings()
 	_sfx.set_muted(bool(prefs["muted"]))
-	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_mute_btn.text = "Sound: Off" if _sfx.muted else "Sound: On"
 	_sfx.set_music_enabled(bool(prefs["music"]))
-	_music_btn.text = "Mus" if _sfx.music_enabled else "NoMus"
+	_music_btn.text = "Music: On" if _sfx.music_enabled else "Music: Off"
 	_sfx.set_haptics_enabled(bool(prefs["haptics"]))
-	_haptics_btn.text = "Vib" if _sfx.haptics_enabled else "NoVib"
+	_haptics_btn.text = "Vibration: On" if _sfx.haptics_enabled else "Vibration: Off"
 	_confirm_attack = bool(prefs["confirm_attack"])
-	_strike_mode_btn.text = "2-Tap" if _confirm_attack else "1-Tap"
+	_strike_mode_btn.text = "Strike: 2-Tap" if _confirm_attack else "Strike: 1-Tap"
 	_ai_speed = int(prefs["ai_speed"])
 	_ai_speed_btn.text = SettingsAdapter.ai_speed_label(_ai_speed)
 	_tutorial_seen = bool(prefs["tutorial_seen"])
@@ -260,6 +288,8 @@ func _ready() -> void:
 	_sfx.start_ambient_music()
 
 	apply_theme(dark_mode)
+	show_command_tab(0)
+	_on_zoom_changed(1.0)
 	_update_responsive_layout()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -271,26 +301,38 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if handle_shortcut_key(ke.keycode):
 				get_viewport().set_input_as_handled()
 
+## Closes the topmost dismissible dialogue. Returns false when none is open.
+func _close_top_modal() -> bool:
+	for overlay: CanvasItem in [
+		_codex_overlay, _intel_overlay, _save_overlay, _confirm_end_turn_overlay, _confirm_menu_overlay, _options_overlay
+	]:
+		if overlay.visible:
+			overlay.visible = false
+			_refresh_ui()
+			return true
+	return false
+
+func _set_options_open(is_open: bool) -> void:
+	_options_overlay.visible = is_open
+	_sfx.play_select()
+	_refresh_ui()
+
+func show_command_tab(tab_idx: int) -> void:
+	_tab_army_btn.disabled = (tab_idx == 0)
+	_tab_realm_btn.disabled = (tab_idx == 1)
+	_army_box.visible = (tab_idx == 0)
+	_realm_box.visible = (tab_idx == 1)
+
+func _on_zoom_changed(_zoom: float) -> void:
+	_zoom_in_btn.disabled = not _board_view.can_zoom_in()
+	_zoom_out_btn.disabled = not _board_view.can_zoom_out()
+
+func show_result_actions() -> void:
+	_result_steps.visible = false
+	_result_actions.visible = true
+
 func handle_back_request() -> void:
-	if _codex_overlay.visible:
-		_codex_overlay.visible = false
-		_refresh_ui()
-		return
-	if _intel_overlay.visible:
-		_intel_overlay.visible = false
-		_refresh_ui()
-		return
-	if _save_overlay.visible:
-		_save_overlay.visible = false
-		_refresh_ui()
-		return
-	if _confirm_end_turn_overlay.visible:
-		_confirm_end_turn_overlay.visible = false
-		_refresh_ui()
-		return
-	if _confirm_menu_overlay.visible:
-		_confirm_menu_overlay.visible = false
-		_refresh_ui()
+	if _close_top_modal():
 		return
 	if _result_overlay.visible:
 		return_to_menu_requested.emit()
@@ -310,25 +352,7 @@ func handle_back_request() -> void:
 
 func handle_shortcut_key(keycode: Key) -> bool:
 	if keycode == KEY_ESCAPE:
-		if _codex_overlay.visible:
-			_codex_overlay.visible = false
-			_refresh_ui()
-			return true
-		if _intel_overlay.visible:
-			_intel_overlay.visible = false
-			_refresh_ui()
-			return true
-		if _save_overlay.visible:
-			_save_overlay.visible = false
-			_refresh_ui()
-			return true
-		if _confirm_end_turn_overlay.visible:
-			_confirm_end_turn_overlay.visible = false
-			_refresh_ui()
-			return true
-		if _confirm_menu_overlay.visible:
-			_confirm_menu_overlay.visible = false
-			_refresh_ui()
+		if _close_top_modal():
 			return true
 		if _armed_target_id != &"":
 			_armed_target_id = &""
@@ -380,10 +404,10 @@ func handle_shortcut_key(keycode: Key) -> bool:
 				_on_end_turn()
 			return true
 		KEY_EQUAL, KEY_KP_ADD:
-			_board_view.adjust_zoom(1.18)
+			_board_view.adjust_zoom(ZOOM_STEP)
 			return true
 		KEY_MINUS, KEY_KP_SUBTRACT:
-			_board_view.adjust_zoom(0.84)
+			_board_view.adjust_zoom(1.0 / ZOOM_STEP)
 			return true
 		KEY_0, KEY_KP_0:
 			_board_view.reset_camera()
@@ -416,10 +440,37 @@ func _update_responsive_layout() -> void:
 		return
 	var landscape: bool = is_landscape_layout()
 	_content_split.vertical = not landscape
+	# Landscape: status | map | commands, each at full height. Portrait: stacked.
+	_top_row.vertical = landscape
+	var side_scroll := ScrollContainer.SCROLL_MODE_AUTO if landscape else ScrollContainer.SCROLL_MODE_DISABLED
+	_top_scroll.vertical_scroll_mode = side_scroll
+	_info_scroll.vertical_scroll_mode = side_scroll
+	_info_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if landscape:
-		_command_panel.custom_minimum_size = Vector2(clampf(size.x * 0.34, 320.0, 460.0), 0.0)
+		_top_bar.custom_minimum_size = Vector2(clampf(size.x * 0.28, 250.0, 380.0), 0.0)
+		_command_panel.custom_minimum_size = Vector2(clampf(size.x * 0.32, 290.0, 460.0), 0.0)
 	else:
-		_command_panel.custom_minimum_size = Vector2(0.0, 0.0)
+		_top_bar.custom_minimum_size = Vector2.ZERO
+		_command_panel.custom_minimum_size = Vector2.ZERO
+	var button_height: float = 40.0 if _is_short_portrait() else 46.0
+	for box: Node in [_army_box, _realm_box]:
+		for row in box.get_children():
+			for btn in row.get_children():
+				(btn as Control).custom_minimum_size.y = button_height
+	for overlay_btn: Button in [_map_layer_btn, _next_front_btn, _hint_btn, _zoom_in_btn, _zoom_out_btn, _reset_cam_btn]:
+		overlay_btn.custom_minimum_size.y = button_height
+	_refresh_notice_space()
+
+func _is_short_portrait() -> bool:
+	return not is_landscape_layout() and size.y < 800.0
+
+## On short phones a guide or recap banner takes the place of the calendar and
+## standings, so the map keeps its height.
+func _refresh_notice_space() -> void:
+	var tight: bool = _is_short_portrait() and (_tutorial_row.visible or _recap_row.visible)
+	_season_timeline.visible = not tight
+	_standings_label.visible = not tight
+	_chronicle_label.visible = not tight and (is_landscape_layout() or not _battle_report_label.visible)
 
 func start_new_match(
 	player_deity_id: StringName,
@@ -493,6 +544,7 @@ func start_new_match_custom(
 	_codex_overlay.visible = false
 	_confirm_menu_overlay.visible = false
 	_confirm_end_turn_overlay.visible = false
+	_options_overlay.visible = false
 	_armed_target_id = &""
 	_result_recorded = false
 	_copy_seed_btn.text = "Copy Map Seed"
@@ -549,6 +601,7 @@ func load_existing_match(loaded_state: TurnState) -> void:
 	_codex_overlay.visible = false
 	_confirm_menu_overlay.visible = false
 	_confirm_end_turn_overlay.visible = false
+	_options_overlay.visible = false
 	_armed_target_id = &""
 	_result_recorded = (_winner_seat >= 0)
 	_copy_seed_btn.text = "Copy Map Seed"
@@ -585,7 +638,7 @@ func apply_theme(is_dark: bool) -> void:
 	if _season_timeline != null:
 		_season_timeline.set_dark_mode(dark_mode)
 	if _theme_btn != null:
-		_theme_btn.text = "Light" if dark_mode else "Dark"
+		_theme_btn.text = "Light Mode" if dark_mode else "Dark Mode"
 
 func _save_preferences() -> void:
 	SettingsAdapter.save_settings({
@@ -610,18 +663,18 @@ func _is_multi_human() -> bool:
 
 func _on_toggle_mute() -> void:
 	_sfx.set_muted(not _sfx.muted)
-	_mute_btn.text = "Muted" if _sfx.muted else "SFX"
+	_mute_btn.text = "Sound: Off" if _sfx.muted else "Sound: On"
 	_save_preferences()
 
 func _on_toggle_music() -> void:
 	_sfx.set_music_enabled(not _sfx.music_enabled)
-	_music_btn.text = "Mus" if _sfx.music_enabled else "NoMus"
+	_music_btn.text = "Music: On" if _sfx.music_enabled else "Music: Off"
 	_sfx.play_select()
 	_save_preferences()
 
 func _on_toggle_haptics() -> void:
 	_sfx.set_haptics_enabled(not _sfx.haptics_enabled)
-	_haptics_btn.text = "Vib" if _sfx.haptics_enabled else "NoVib"
+	_haptics_btn.text = "Vibration: On" if _sfx.haptics_enabled else "Vibration: Off"
 	if _sfx.haptics_enabled:
 		_sfx.trigger_haptic(&"deploy")
 	_sfx.play_select()
@@ -635,6 +688,7 @@ func _on_menu_btn_pressed() -> void:
 	if _winner_seat >= 0 or state == null:
 		return_to_menu_requested.emit()
 		return
+	_options_overlay.visible = false
 	_confirm_menu_overlay.visible = true
 	_refresh_ui()
 
@@ -658,7 +712,7 @@ func _on_cycle_map_layer() -> void:
 
 func _on_toggle_strike_mode() -> void:
 	_confirm_attack = not _confirm_attack
-	_strike_mode_btn.text = "2-Tap" if _confirm_attack else "1-Tap"
+	_strike_mode_btn.text = "Strike: 2-Tap" if _confirm_attack else "Strike: 1-Tap"
 	_armed_target_id = &""
 	_board_view.set_armed_target(&"")
 	_sfx.play_select()
@@ -679,7 +733,8 @@ func _on_save_pressed() -> void:
 	var slots := StorageAdapter.list_save_slots()
 	for i in range(mini(slots.size(), _save_slot_buttons.size())):
 		var info: Dictionary = slots[i]
-		_save_slot_buttons[i].text = "Save to %s (%s)" % [info["label"], info["summary"]]
+		_save_slot_buttons[i].text = "%s\n%s" % [info["label"], info["summary"]]
+	_options_overlay.visible = false
 	_save_overlay.visible = true
 	_refresh_ui()
 
@@ -1253,6 +1308,7 @@ func _check_match_end() -> bool:
 
 		var playable_total: int = maxi(1, BoardGenerator.get_playable_ids(state.nomes).size())
 		var lines: Array[String] = [
+			"THE REIGN IN BRIEF",
 			"Winner: %s (%s)" % [winner_name, reason_label],
 			"Year %d, Week %d · Map Seed: %d" % [state.year, state.week, state.rng_seed],
 		]
@@ -1268,11 +1324,11 @@ func _check_match_end() -> bool:
 		for seat in range(state.players.size()):
 			var p: Dictionary = state.players[seat]
 			var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
-			var blocks: int = clampi(int(round(float(cnt) / float(playable_total) * 12.0)), 0, 12)
-			var bar := "█".repeat(blocks) + "░".repeat(12 - blocks)
+			var blocks: int = clampi(int(round(float(cnt) / float(playable_total) * 6.0)), 0, 6)
+			var bar := "█".repeat(blocks) + "░".repeat(6 - blocks)
 			var d_name: String = (p["deity"] as DeityData).display_name
 			var crown := "★ " if seat == _winner_seat else "  "
-			lines.append("%s%s %-7s [%s] %2d Nomes · %d Mon · %d Fam" % [
+			lines.append("%s%s %s  %s  %d Nomes · %d Mon · %d Fam" % [
 				crown, ThemePalette.faction_sigil(seat), d_name.left(7), bar,
 				cnt, int(p.get("monuments", 0)), int(p.get("famines", 0))
 			])
@@ -1282,9 +1338,11 @@ func _check_match_end() -> bool:
 			lines.append("CAMPAIGN TRAJECTORY")
 			for t_line in traj:
 				lines.append(t_line)
-		_result_summary.text = "\n".join(lines)
 		_copy_seed_btn.text = "Copy Map Seed (%d)" % state.rng_seed
+		_result_actions.visible = false
+		_result_steps.visible = true
 		_result_overlay.visible = true
+		_result_steps.set_text("\n".join(lines))
 		return true
 	return false
 
@@ -1298,15 +1356,16 @@ func _on_toggle_intel() -> void:
 	_refresh_ui()
 
 func show_intel_tab(tab_idx: int) -> void:
+	var keep_step: bool = (_intel_tab == tab_idx and _intel_overlay.visible)
 	_intel_tab = clampi(tab_idx, 0, 1)
 	_tab_diplomacy_btn.disabled = (_intel_tab == 0)
 	_tab_chronicle_btn.disabled = (_intel_tab == 1)
 	_intel_actions_row.visible = (_intel_tab == 0)
 	if _intel_tab == 0:
-		_intel_body.text = build_intel_summary()
+		_intel_steps.set_text(build_intel_summary(), "Close", keep_step)
 		_refresh_intel_actions()
 	else:
-		_intel_body.text = build_chronicle_summary()
+		_intel_steps.set_text(build_chronicle_summary(), "Close", keep_step)
 
 func _get_breakable_pact_border() -> StringName:
 	if state == null:
@@ -1426,7 +1485,7 @@ func _build_trajectory_lines() -> Array[String]:
 		var delta: int = cur_v - first_v
 		var delta_txt := "%+d" % delta
 		var d_name: String = (state.players[seat]["deity"] as DeityData).display_name
-		lines.append("%s %-7s %s  (Peak %2d · %s)" % [
+		lines.append("%s %s  %s  (Peak %d · %s)" % [
 			ThemePalette.faction_sigil(seat), d_name.left(7), build_sparkline(series), peak, delta_txt
 		])
 	return lines
@@ -1441,10 +1500,10 @@ func build_chronicle_summary() -> String:
 		var p: Dictionary = state.players[seat]
 		var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
 		var pct: int = int(round(100.0 * float(cnt) / float(playable_total)))
-		var blocks: int = clampi(int(round(float(cnt) / float(playable_total) * 16.0)), 0, 16)
-		var bar := "█".repeat(blocks) + "░".repeat(16 - blocks)
+		var blocks: int = clampi(int(round(float(cnt) / float(playable_total) * 10.0)), 0, 10)
+		var bar := "█".repeat(blocks) + "░".repeat(10 - blocks)
 		var d_name: String = (p["deity"] as DeityData).display_name
-		lines.append("%s %-7s [%s] %2d/42 (%2d%%) · Mon %d" % [
+		lines.append("%s %s  %s  %d/42 (%d%%) · Mon %d" % [
 			ThemePalette.faction_sigil(seat), d_name.left(7), bar, cnt, pct, int(p.get("monuments", 0))
 		])
 
@@ -1473,7 +1532,7 @@ func build_intel_summary() -> String:
 		return "No active match."
 	var cur_p: Dictionary = state.players[_active_seat]
 	var deity: DeityData = cur_p["deity"]
-	var lines: Array[String] = []
+	var lines: Array[String] = ["REALM STATUS"]
 	if state.is_story_mode:
 		var prog := StoryDirector.get_story_progress(state)
 		lines.append("Story Campaign: %d/%d Royal Decrees Enacted" % [int(prog["seen"]), int(prog["total"])])
@@ -1548,6 +1607,7 @@ func _has_modal_open() -> bool:
 		or _codex_overlay.visible
 		or _confirm_menu_overlay.visible
 		or _confirm_end_turn_overlay.visible
+		or _options_overlay.visible
 	)
 
 func _refresh_selection_highlights() -> void:
@@ -1576,9 +1636,9 @@ func _refresh_ui() -> void:
 	var cur_flood := MatchSimulator.get_nile_flood(state)
 	var flood_badge := "" if cur_flood == MatchSimulator.NileFlood.NORMAL else " · %s" % MatchSimulator.nile_flood_label(cur_flood)
 	var daily_badge := " · [Daily]" if not _daily_challenge_date.is_empty() else ""
-	_header_label.text = "Yr %d · Wk %d · %s%s%s" % [state.year, state.week, DeityRegistry.season_name(season), flood_badge, daily_badge]
-	_stats_label.text = "%s (%s) | Nomes: %d/%d | Gold: %d | Levies: %d | Mon: %d/%d (Sacred %d/%d)" % [
-		cur_p["name"], deity.display_name, owned_count, int(targets["nomes"]), int(cur_p.get("treasury", 0)),
+	_header_label.text = "Yr %d · Wk %d · %s%s%s" % [state.year, state.week, DeityRegistry.season_name(season).get_slice(" (", 0), flood_badge, daily_badge]
+	_stats_label.text = "Nomes %d/%d · Gold %d · Levies %d\nMonuments %d/%d · Sacred %d/%d" % [
+		owned_count, int(targets["nomes"]), int(cur_p.get("treasury", 0)),
 		int(cur_p.get("reinforcements", 0)), int(cur_p.get("monuments", 0)), int(targets["monuments"]),
 		sacred_count, int(targets["sacred_sites"])
 	]
@@ -1595,7 +1655,7 @@ func _refresh_ui() -> void:
 			1:
 				_tutorial_label.text = "Guide (2/3): Tap +1 Levy or All Levies to muster your opening troops."
 			2:
-				_tutorial_label.text = "Guide (3/3): Tap a pulsing neighbor twice to strike (2-Tap odds), tap Hint (H), or End Turn."
+				_tutorial_label.text = "Guide (3/3): Tap a pulsing neighbor twice to strike (2-Tap odds), tap Hint, or End Turn."
 	else:
 		_update_context_tip()
 
@@ -1614,29 +1674,31 @@ func _refresh_ui() -> void:
 		var cnt: int = MatchSimulator.get_owned_nomes(state, seat).size()
 		var d_name: String = (state.players[seat]["deity"] as DeityData).display_name
 		var marker := "*" if seat == _active_seat else ""
-		standing_parts.append("%s%s %s:%d" % [marker, ThemePalette.faction_sigil(seat), d_name.left(4), cnt])
-	_standings_label.text = "  ·  ".join(standing_parts)
+		standing_parts.append("%s%s %s %d" % [marker, ThemePalette.faction_sigil(seat), d_name.left(4), cnt])
+	_standings_label.text = " · ".join(standing_parts)
 
 	if _selected_id != &"" and state.nomes.has(_selected_id):
 		var n: NomeData = state.nomes[_selected_id]
 		var owner_txt := "Neutral"
 		if n.owner_id >= 0 and n.owner_id < state.players.size():
-			owner_txt = "%s (%s)" % [state.players[n.owner_id]["name"], ThemePalette.faction_sigil(n.owner_id)]
+			owner_txt = "yours" if n.owner_id == _active_seat else "%s %s" % [
+				ThemePalette.faction_sigil(n.owner_id), (state.players[n.owner_id]["deity"] as DeityData).display_name
+			]
 		var tags: Array[String] = []
 		if n.is_nile_border:
 			tags.append("Nile")
 		if n.is_religious_site:
 			tags.append("Sacred")
 		if n.border_nation_id != &"":
-			var b_label := "Border: %s" % String(n.border_nation_id).capitalize()
+			var b_label := "%s border" % String(n.border_nation_id).capitalize()
 			if n.owner_id == _active_seat and n.raid_exposure > 0.0:
 				b_label += " (Pact)" if MatchSimulator.has_active_pact(state, _active_seat, n.border_nation_id) else " (Raid Risk)"
 			tags.append(b_label)
 		if n.supplied_resource != &"":
-			tags.append("Resource: %s" % String(n.supplied_resource).capitalize())
-		var tag_str := "" if tags.is_empty() else " [" + ", ".join(tags) + "]"
-		_nome_info_label.text = "%s (%s)%s\nTroops: %d · Farmers: %d · Granary: %d · Fertility: %d · Unrest: %d%%" % [
-			n.display_name, owner_txt, tag_str, n.troops, n.farmers, n.granary, n.base_fertility, int(round(n.unrest * 100.0))
+			tags.append("%s" % String(n.supplied_resource).capitalize())
+		var tag_str := "" if tags.is_empty() else " · " + " · ".join(tags)
+		_nome_info_label.text = "%s (%s)%s · Fertility %d\nTroops %d · Farmers %d · Grain %d · Unrest %d%%" % [
+			n.display_name, owner_txt, tag_str, n.base_fertility, n.troops, n.farmers, n.granary, int(round(n.unrest * 100.0))
 		]
 	else:
 		_nome_info_label.text = "Tap one of your Nomes (Sigil %s) or Next Front to deploy, fortify, build, or attack." % ThemePalette.faction_sigil(_active_seat)
@@ -1658,7 +1720,8 @@ func _refresh_ui() -> void:
 	_end_turn_btn.disabled = not active
 	_end_turn_btn.text = "End Turn (%d levies left)" % pool if pool > 0 else "End Turn"
 
-	_chronicle_label.text = " · ".join(_log_lines.slice(maxi(0, _log_lines.size() - 3)))
+	_chronicle_label.text = "" if _log_lines.is_empty() else _log_lines[_log_lines.size() - 1]
+	_refresh_notice_space()
 	_board_view.queue_redraw()
 
 func _push_log(msg: String) -> void:
@@ -1697,4 +1760,5 @@ func _dismiss_tip() -> void:
 		_tips_seen.append(_active_tip)
 	_active_tip = ""
 	_tutorial_row.visible = false
+	_refresh_notice_space()
 	_save_preferences()
