@@ -14,6 +14,11 @@ const BLITZ_MONUMENT_SACRED_SITES := 3
 const MAX_ATTACKS_PER_TURN := 5
 const SCOUT_COST := 8
 const REVOLT_UNREST_THRESHOLD := 0.85
+## Extra opening troops in each seat's capital, offsetting the tempo of moving earlier in the round.
+## Skirmish / Hotseat only: solo matches (is_story_mode) keep the human's first-move edge.
+const TURN_ORDER_GARRISON: Array[int] = [0, 2, 3, 4]
+## Shattered starts with every Nome garrisoned, so defense bonuses compound; cap them there.
+const SHATTERED_MAX_DEFEND_MOD := 1
 
 enum NileFlood { LOW = 0, NORMAL = 1, HIGH = 2 }
 enum SkirmishPreset { STANDARD = 0, BLITZ = 1, SHATTERED = 2 }
@@ -87,6 +92,8 @@ static func create_match_state(
 	var seat_count: int = lineup.size()
 	for seat in range(seat_count):
 		var deity_copy := lineup[seat].duplicate(true) as DeityData
+		if preset == SkirmishPreset.SHATTERED:
+			deity_copy.defend_roll_mod = mini(deity_copy.defend_roll_mod, SHATTERED_MAX_DEFEND_MOD)
 		var is_ai: bool = not (seat in human_seats)
 		var title: String = "Queen Hatshepsut" if (is_story_mode and not is_ai) else deity_copy.display_name
 		state.players.append({
@@ -125,6 +132,8 @@ static func create_match_state(
 			var nome: NomeData = state.nomes[nome_id]
 			nome.owner_id = seat
 			nome.troops = cap_troops if idx == 0 else sub_troops
+			if idx == 0 and not is_story_mode:
+				nome.troops += TURN_ORDER_GARRISON[seat]
 			nome.farmers = 95
 			nome.granary = 75
 			nome.unrest = 0.0
@@ -141,6 +150,8 @@ static func create_match_state(
 			unassigned[j] = tmp
 		for idx in range(unassigned.size()):
 			var seat: int = idx % seat_count
+			if not is_story_mode:
+				seat = seat_count - 1 - seat # Leftover Nomes go to the latest seats, not the first movers
 			var nome: NomeData = state.nomes[unassigned[idx]]
 			nome.owner_id = seat
 			nome.troops = rng.randi_range(2, 4)

@@ -32,6 +32,7 @@ Turn-based, hex-grid *Risk*-inspired strategy game set in ancient Egypt, built o
   - `tests/test_ui_smoke.gd` — Scene instantiation, Story Mode, Daily Royal Challenge, Round Recap, Territory Sparklines, Portrait/Landscape switching, Intel drawer, and 2P Hotseat draft + handoff checks.
   - `tests/sim_bench.gd` — Headless 500-game 4-deity balance harness with CSV export.
   - `tests/sim_bench_12_deities.gd` — Headless 600-game round-robin balance regression gate across all 12 patron deities.
+  - `tests/sim_bench_presets.gd` — Headless sweep (600 games each, 1,500 for Blitz) gating draws, deity win rates, and seat fairness across Standard, Blitz, and Shattered.
 
 ## Running Headless Checks & Balance Harnesses
 ```bash
