@@ -30,3 +30,6 @@ build/
 # Android signing secrets (never commit keystores)
 *.keystore
 *.jks
+
+# Python
+__pycache__/
