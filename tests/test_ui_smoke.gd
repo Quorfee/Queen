@@ -176,6 +176,10 @@ func _initialize() -> void:
 	if not game._intel_steps.full_text().contains("TERRITORY CONTROL") or not game._intel_steps.full_text().contains("ROYAL CHRONICLE"):
 		_fail("Chronicle & Map Share tab failed to render territory bars and history")
 		return
+	# The Android back gesture reaches the game but must never close the app by itself
+	if quit_on_go_back:
+		_fail("Android back gesture would close the app mid-game")
+		return
 	# Android Back closes open overlay first, then opens Return-to-Menu confirmation
 	main_node.handle_back_request()
 	if game._intel_overlay.visible or game._confirm_menu_overlay.visible:

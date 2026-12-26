@@ -15,6 +15,10 @@ var haptics_enabled: bool = true
 var _cache: Dictionary = {} # StringName -> AudioStreamWAV
 var _players: Array[AudioStreamPlayer] = []
 var _music_player: AudioStreamPlayer = null
+## The music loop is slow to synthesize on phones, so it is built off the main
+## thread and shared by every SoundFX for the rest of the session.
+static var _ambient_stream: AudioStreamWAV = null
+var _ambient_thread: Thread = null
 var _next_player: int = 0
 
 func _ready() -> void:
@@ -49,12 +53,32 @@ func _sync_music_state() -> void:
 		if _music_player.playing:
 			_music_player.stop()
 		return
-	if not _cache.has(&"ambient_nile"):
-		_cache[&"ambient_nile"] = _synth_ambient_nile_loop()
-	if _music_player.stream != _cache[&"ambient_nile"]:
-		_music_player.stream = _cache[&"ambient_nile"]
+	if _ambient_stream == null:
+		if _ambient_thread == null:
+			_ambient_thread = Thread.new()
+			_ambient_thread.start(_build_ambient)
+		return
+	if _music_player.stream != _ambient_stream:
+		_music_player.stream = _ambient_stream
 	if not _music_player.playing:
 		_music_player.play()
+
+func _build_ambient() -> AudioStreamWAV:
+	var stream := _synth_ambient_nile_loop()
+	_finish_ambient.call_deferred()
+	return stream
+
+func _finish_ambient() -> void:
+	if _ambient_thread == null:
+		return
+	_ambient_stream = _ambient_thread.wait_to_finish()
+	_ambient_thread = null
+	_sync_music_state()
+
+func _exit_tree() -> void:
+	if _ambient_thread != null:
+		_ambient_stream = _ambient_thread.wait_to_finish()
+		_ambient_thread = null
 
 func set_haptics_enabled(enabled: bool) -> void:
 	haptics_enabled = enabled
