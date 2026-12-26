@@ -28,7 +28,7 @@ func _ready() -> void:
 	UiScale.attach(get_window())
 	var prefs := SettingsAdapter.load_settings()
 	dark_mode = bool(prefs["dark_mode"])
-	theme = ThemePalette.build_theme(dark_mode)
+	theme = ThemePalette.build_brand_theme(dark_mode)
 	_sfx.set_muted(bool(prefs["muted"]))
 	_emblem.set_dark_mode(dark_mode)
 

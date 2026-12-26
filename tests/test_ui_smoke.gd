@@ -51,6 +51,28 @@ func _initialize() -> void:
 		_fail("Back gesture did not close Hall of Pharaohs overlay")
 		return
 
+	# 0c. The two-colour brand look belongs to the splash and About screens only
+	main_node._about_btn.pressed.emit()
+	if not main_node._about_overlay.visible or main_node._about_overlay.color != ThemePalette.bg(main_node.dark_mode):
+		_fail("About screen did not open in the brand palette")
+		return
+	main_node.handle_back_request()
+	if main_node._about_overlay.visible:
+		_fail("Back gesture did not close the About screen")
+		return
+	if not main_node.theme.get_stylebox("panel", "PanelContainer") is StyleBoxTexture:
+		_fail("Menu panels should use the papyrus surface")
+		return
+	for scene_name in [SceneBackdrop.VALLEY, SceneBackdrop.DELTA, SceneBackdrop.DESERT]:
+		for time_name in ["day", "night"]:
+			for shape in ["portrait", "landscape"]:
+				if not ResourceLoader.exists(SceneBackdrop.PATH_FMT % [scene_name, time_name, shape]):
+					_fail("Missing backdrop %s %s %s" % [scene_name, time_name, shape])
+					return
+	if SceneBackdrop.scene_for_week(1) != SceneBackdrop.DELTA or SceneBackdrop.scene_for_week(20) != SceneBackdrop.VALLEY or SceneBackdrop.scene_for_week(40) != SceneBackdrop.DESERT:
+		_fail("Backdrop does not follow the seasons")
+		return
+
 	# 1. Verify Custom Seed + Story Mode launch, Coronation decree, Guided Tutorial, Keyboard Shortcuts, and Save Slot
 	main_node._setup.seed_input.text = "hatshepsut"
 	var expected_seed: int = MainMenu.parse_seed_text("hatshepsut")

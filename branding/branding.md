@@ -1,5 +1,10 @@
 # Queen of the Nile — Branding Pack (Two-Tone Edition)
 
+## Where the brand look applies
+The two-color brand is for the **splash screen, the About screen and the game icon only** (plus store assets).
+Every other screen uses the Egyptian art style: rendered Nile valley, Delta and desert backdrops, papyrus panels,
+gilded stone and lapis buttons, and 3D terrain hexes. See `ui/theme_palette.gd`, `ui/scene_backdrop.gd` and `scripts/art/`.
+
 ## Color System (Strictly Two Colors)
 - **Pale Cream:** `#F2E8D8`
 - **Dark Espresso:** `#2B1D14`

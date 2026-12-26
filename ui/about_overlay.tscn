@@ -1,0 +1,50 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://ui/about_overlay.gd" id="1_about"]
+[ext_resource type="Script" path="res://ui/animated_emblem.gd" id="2_emblem"]
+
+[node name="AboutOverlay" type="ColorRect"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_about")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Center" type="CenterContainer" parent="Margin"]
+layout_mode = 2
+
+[node name="AboutVBox" type="VBoxContainer" parent="Margin/Center"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Emblem" type="Control" parent="Margin/Center/AboutVBox"]
+custom_minimum_size = Vector2(110, 110)
+layout_mode = 2
+script = ExtResource("2_emblem")
+
+[node name="AboutHeading" type="Label" parent="Margin/Center/AboutVBox"]
+layout_mode = 2
+text = "Queen of the Nile"
+horizontal_alignment = 1
+
+[node name="AboutBody" type="Label" parent="Margin/Center/AboutVBox"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="CloseBtn" type="Button" parent="Margin/Center/AboutVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Close"

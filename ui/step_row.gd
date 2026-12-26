@@ -21,6 +21,7 @@ func _init() -> void:
 	step_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(step_label)
 	next_btn = _make_button("Next")
+	next_btn.theme_type_variation = ThemePalette.PRIMARY_BUTTON
 	add_child(next_btn)
 	back_btn.pressed.connect(func() -> void: back_pressed.emit())
 	next_btn.pressed.connect(func() -> void: next_pressed.emit())

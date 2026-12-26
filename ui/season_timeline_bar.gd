@@ -3,7 +3,7 @@ class_name SeasonTimelineBar
 extends Control
 
 ## Compact 52-week Nile Seasonal Calendar Bar (Akhet 1-17, Peret 18-34, Shemu 35-52)
-## with raid/famine checkpoint ticks and live milestone readout in strict two-tone ink.
+## with raid/famine checkpoint ticks and live milestone readout.
 
 const TOTAL_WEEKS := 52
 const AKHET_END := 17
@@ -60,10 +60,14 @@ func _draw() -> void:
 	if size.x < 40.0 or size.y < 14.0:
 		return
 
-	var bg_col := ThemePalette.bg(dark_mode)
-	var ink_col := ThemePalette.ink(dark_mode)
-	var surface_col := ThemePalette.surface(dark_mode)
-	var muted_col := ThemePalette.muted_ink(dark_mode)
+	var ink_col := ThemePalette.PAPYRUS_INK
+	var muted_col := ThemePalette.PAPYRUS_MUTED
+	var gilt := Color(0.80, 0.55, 0.20)
+	var season_cols := {
+		SeasonConfig.Season.AKHET: Color(0.12, 0.46, 0.62),
+		SeasonConfig.Season.PERET: Color(0.30, 0.55, 0.20),
+		SeasonConfig.Season.SHEMU: Color(0.88, 0.62, 0.16),
+	}
 	var body_font := ThemePalette.body_font()
 
 	var bar_h: float = minf(16.0, size.y - 6.0)
@@ -87,20 +91,22 @@ func _draw() -> void:
 		var seg_rect := Rect2(sx, bar_y, sw, bar_h)
 		var is_active: bool = (seg["season"] == cur_season)
 
-		var seg_fill := bg_col.lerp(ink_col, 0.22 if is_active else 0.06)
+		var seg_fill: Color = season_cols[seg["season"]]
+		if not is_active:
+			seg_fill.a = 0.42
 		draw_rect(seg_rect, seg_fill, true)
+		draw_rect(Rect2(seg_rect.position, Vector2(sw, bar_h * 0.42)), Color(1.0, 1.0, 1.0, 0.18), true)
 
 		# Subtle diagonal flood wave hash inside Akhet segment
 		if seg["season"] == SeasonConfig.Season.AKHET:
-			var wave_col := ink_col
-			wave_col.a = 0.24 if is_active else 0.12
+			var wave_col := Color(0.85, 0.97, 1.0, 0.45 if is_active else 0.25)
 			var step_x: float = 10.0
 			var x_pos: float = sx + 4.0
 			while x_pos < sx + sw - 4.0:
 				draw_line(Vector2(x_pos, bar_y + bar_h - 3.0), Vector2(x_pos + 4.0, bar_y + 3.0), wave_col, 1.0, true)
 				x_pos += step_x
 
-		draw_rect(seg_rect, ink_col if is_active else muted_col, false, 1.6 if is_active else 1.0)
+		draw_rect(seg_rect, gilt if is_active else Color(gilt, 0.6), false, 2.0 if is_active else 1.0)
 
 		var seg_font_size := 10
 		var lbl: String = String(seg["name"])
@@ -113,26 +119,26 @@ func _draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT,
 				-1,
 				seg_font_size,
-				ink_col if is_active else muted_col
+				Color(1.0, 0.97, 0.88) if is_active and seg["season"] != SeasonConfig.Season.SHEMU else ink_col
 			)
 
 	# Shemu checkpoint ticks: hollow square for Raid weeks (40, 48), filled dot for Famine weeks (44, 52)
 	for rw in RAID_WEEKS:
 		var rx: float = track_rect.position.x + week_progress_ratio(rw) * track_rect.size.x
-		draw_rect(Rect2(rx - 2.5, bar_y - 3.0, 5.0, 5.0), surface_col, true)
+		draw_rect(Rect2(rx - 2.5, bar_y - 3.0, 5.0, 5.0), Color(0.96, 0.86, 0.62), true)
 		draw_rect(Rect2(rx - 2.5, bar_y - 3.0, 5.0, 5.0), ink_col, false, 1.2)
 	for fw in FAMINE_WEEKS:
 		var fx: float = track_rect.position.x + week_progress_ratio(fw) * track_rect.size.x
-		draw_circle(Vector2(fx, bar_y + bar_h + 1.0), 2.8, ink_col)
+		draw_circle(Vector2(fx, bar_y + bar_h + 1.0), 2.8, ThemePalette.OCHRE_RED)
 
 	# Current week vertical cursor & pill cap
 	var cur_x: float = track_rect.position.x + week_progress_ratio(current_week) * track_rect.size.x
-	draw_line(Vector2(cur_x, bar_y - 3.0), Vector2(cur_x, bar_y + bar_h + 3.0), ink_col, 2.8, true)
+	draw_line(Vector2(cur_x, bar_y - 3.0), Vector2(cur_x, bar_y + bar_h + 3.0), ThemePalette.OCHRE_RED, 2.8, true)
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(cur_x - 4.5, bar_y - 4.5),
 		Vector2(cur_x + 4.5, bar_y - 4.5),
 		Vector2(cur_x, bar_y + 1.5),
-	]), ink_col)
+	]), ThemePalette.OCHRE_RED)
 
 	# Right-side milestone readout when wide enough
 	if label_w > 0.0:
