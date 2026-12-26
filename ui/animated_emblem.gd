@@ -2,7 +2,7 @@
 class_name AnimatedEmblem
 extends Control
 
-## Renders the official Queen of the Nile circular emblem with a smooth
+## Splash and About screens only. Renders the official Queen of the Nile circular emblem with a smooth
 ## heroic expanding-ring pulse (mirroring branding/animated/queen-of-the-nile-animated.gif)
 ## and automatically swaps Light/Dark icon assets when theme toggles.
 

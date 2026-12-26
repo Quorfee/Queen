@@ -25,6 +25,7 @@ var _overlay: ModalOverlay = null
 func _init() -> void:
 	add_theme_constant_override("separation", 8)
 	_title_label = Label.new()
+	_title_label.theme_type_variation = ThemePalette.HEADING_LABEL
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_title_label)

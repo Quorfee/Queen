@@ -12,11 +12,11 @@ var dark_mode: bool = true
 var _deities: Dictionary = {}
 var _active_game: GameScreen = null
 
-@onready var _bg_rect: ColorRect = $BgRect
+@onready var _bg_rect: SceneBackdrop = $BgRect
 @onready var _menu_layer: MarginContainer = $MenuLayer
 @onready var _home_box: BoxContainer = $MenuLayer/HomeBox
-@onready var _emblem: AnimatedEmblem = $MenuLayer/HomeBox/HeroBox/AnimatedEmblem
-@onready var _title_label: Label = $MenuLayer/HomeBox/HeroBox/TitleLabel
+@onready var _about_overlay: AboutOverlay = $AboutOverlay
+@onready var _about_btn: Button = $MenuLayer/HomeBox/HomeButtons/LibraryRow/AboutBtn
 @onready var _new_reign_btn: Button = $MenuLayer/HomeBox/HomeButtons/NewReignBtn
 @onready var _continue_btn: Button = $MenuLayer/HomeBox/HomeButtons/ContinueBtn
 @onready var _daily_btn: Button = $MenuLayer/HomeBox/HomeButtons/DailyChallengeBtn
@@ -52,8 +52,7 @@ func _ready() -> void:
 		_slot_buttons[idx].pressed.connect(func() -> void: _on_load_slot(slot_idx))
 
 	resized.connect(_update_layout)
-	_title_label.add_theme_font_override("font", ThemePalette.display_font())
-	_title_label.add_theme_font_size_override("font_size", 30)
+	_about_btn.pressed.connect(_about_overlay.open)
 	_new_reign_btn.pressed.connect(_setup.open)
 	_setup.confirmed.connect(_on_start_pressed)
 	_setup.cancelled.connect(func() -> void: _setup.visible = false)
@@ -99,6 +98,9 @@ func handle_back_request() -> void:
 	if _active_game != null:
 		_active_game.handle_back_request()
 		return
+	if _about_overlay.visible:
+		_about_overlay.visible = false
+		return
 	if _hall_overlay.visible:
 		_hall_overlay.visible = false
 		return
@@ -117,10 +119,10 @@ func handle_back_request() -> void:
 func _apply_theme(is_dark: bool) -> void:
 	dark_mode = is_dark
 	theme = ThemePalette.build_theme(dark_mode)
-	_bg_rect.color = ThemePalette.bg(dark_mode)
-	_theme_btn.text = "Light" if dark_mode else "Dark"
-	if _emblem != null:
-		_emblem.set_dark_mode(dark_mode)
+	_bg_rect.show_scene(SceneBackdrop.VALLEY, dark_mode)
+	_about_overlay.set_dark_mode(dark_mode)
+	ThemePalette.dress(self)
+	_theme_btn.text = "Day" if dark_mode else "Night"
 
 func _on_toggle_theme() -> void:
 	_apply_theme(not dark_mode)

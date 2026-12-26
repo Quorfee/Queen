@@ -1,6 +1,6 @@
 # Queen of the Nile
 
-Turn-based, hex-grid *Risk*-inspired strategy game set in ancient Egypt, built on **Godot 4** with offline-first AI, strict two-tone branding (`#F2E8D8` Pale Cream & `#2B1D14` Dark Espresso), and deterministic simulation.
+Turn-based, hex-grid *Risk*-inspired strategy game set in ancient Egypt, built on **Godot 4** with offline-first AI, rendered Egyptian scenery with papyrus panels, two-tone branding on the splash and About screens, and deterministic simulation.
 
 ## Project Layout
 - `project.godot` — Godot 4 project configuration (`GL Compatibility` renderer, adaptive portrait/landscape canvas scaling for Android & Windows).
@@ -21,7 +21,7 @@ Turn-based, hex-grid *Risk*-inspired strategy game set in ancient Egypt, built o
   - `sim/data/deities/` — All 12 balanced patron deity `.tres` resources (`ra`, `amun`, `osiris`, `isis`, `horus`, `anubis`, `seth`, `thoth`, `hathor`, `maat`, `sekhmet`, `bastet`).
   - `sim/data/seasons/` — `akhet.tres`, `peret.tres`, `shemu.tres`.
   - `sim/adapters/` — `StorageAdapter` (`user://` local saves & JSONL turn logs), `RecordsAdapter` (Hall of Pharaohs & Daily Challenge streaks), `SettingsAdapter`, `StoreAdapter`, and `GooglePlayStoreAdapter` (offline-safe Android Play Billing binding).
-- `scenes/` & `ui/` — Playable two-tone UI vertical slice:
+- `scenes/` & `ui/` — Playable UI vertical slice:
   - `ui/theme_palette.gd` — Strict Pale Cream / Dark Espresso theme generator with Light/Dark mode swap.
   - `ui/sound_fx.gd` — Zero-dependency procedural Egyptian audio synthesizer and Android haptic profiles with persisted mute/vibration toggles.
   - `scenes/main.tscn` & `scenes/main.gd` — Title screen with Quorfee branding lockup, 1P Story Mode, Daily Royal Challenge, 2–4P Hotseat sequential deity draft, Hall of Pharaohs, and Continue Saved Campaign.

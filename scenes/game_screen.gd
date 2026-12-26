@@ -55,7 +55,7 @@ var _recap_dismissed: bool = false
 var _territory_history: Array[Dictionary] = []
 
 @onready var _sfx: SoundFX = $SoundFX
-@onready var _bg_rect: ColorRect = $BgRect
+@onready var _bg_rect: SceneBackdrop = $BgRect
 @onready var _root_margin: MarginContainer = $RootMargin
 @onready var _header_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/TopRow/HeaderLabel
 @onready var _stats_label: Label = $RootMargin/MainVBox/ContentSplit/TopBar/TopScroll/TopVBox/StatsLabel
@@ -631,14 +631,19 @@ func load_existing_match(loaded_state: TurnState) -> void:
 func apply_theme(is_dark: bool) -> void:
 	dark_mode = is_dark
 	theme = ThemePalette.build_theme(dark_mode)
-	if _bg_rect != null:
-		_bg_rect.color = ThemePalette.bg(dark_mode)
+	ThemePalette.dress(self)
+	_refresh_backdrop()
 	if _board_view != null:
 		_board_view.set_dark_mode(dark_mode)
 	if _season_timeline != null:
 		_season_timeline.set_dark_mode(dark_mode)
 	if _theme_btn != null:
-		_theme_btn.text = "Light Mode" if dark_mode else "Dark Mode"
+		_theme_btn.text = "Daylight" if dark_mode else "Nightfall"
+
+## The scenery follows the seasons: flooded delta, green valley, then the harvest-time desert.
+func _refresh_backdrop() -> void:
+	if _bg_rect != null:
+		_bg_rect.show_scene(SceneBackdrop.scene_for_week(state.week) if state != null else SceneBackdrop.VALLEY, dark_mode)
 
 func _save_preferences() -> void:
 	SettingsAdapter.save_settings({
@@ -1644,6 +1649,7 @@ func _refresh_ui() -> void:
 	]
 	if _season_timeline != null:
 		_season_timeline.set_calendar(state.year, state.week)
+	_refresh_backdrop()
 
 	# Guided first-turn banner
 	if _tutorial_step >= 0 and not _has_modal_open():

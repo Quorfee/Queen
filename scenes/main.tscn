@@ -1,7 +1,9 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://ui/animated_emblem.gd" id="3_emblem"]
+[ext_resource type="Script" path="res://ui/game_title.gd" id="3_title"]
+[ext_resource type="Script" path="res://ui/scene_backdrop.gd" id="8_backdrop"]
+[ext_resource type="PackedScene" path="res://ui/about_overlay.tscn" id="9_about"]
 [ext_resource type="PackedScene" path="res://ui/codex_overlay.tscn" id="4_codex"]
 [ext_resource type="Script" path="res://ui/modal_overlay.gd" id="5_modal"]
 [ext_resource type="Script" path="res://ui/stepped_text.gd" id="6_steps"]
@@ -23,7 +25,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.168627, 0.113725, 0.0784314, 1)
+script = ExtResource("8_backdrop")
 
 [node name="MenuLayer" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -45,17 +47,12 @@ size_flags_vertical = 3
 theme_override_constants/separation = 10
 alignment = 1
 
-[node name="AnimatedEmblem" type="Control" parent="MenuLayer/HomeBox/HeroBox"]
-custom_minimum_size = Vector2(96, 96)
-layout_mode = 2
-size_flags_vertical = 3
-script = ExtResource("3_emblem")
-
 [node name="TitleLabel" type="Label" parent="MenuLayer/HomeBox/HeroBox"]
 layout_mode = 2
 text = "Queen of the Nile"
 horizontal_alignment = 1
-autowrap_mode = 2
+clip_text = true
+script = ExtResource("3_title")
 
 [node name="TaglineLabel" type="Label" parent="MenuLayer/HomeBox/HeroBox"]
 layout_mode = 2
@@ -100,6 +97,12 @@ custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Hall"
+
+[node name="AboutBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons/LibraryRow"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "About"
 
 [node name="ThemeBtn" type="Button" parent="MenuLayer/HomeBox/HomeButtons/LibraryRow"]
 custom_minimum_size = Vector2(0, 52)
@@ -158,6 +161,9 @@ autowrap_mode = 2
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Cancel"
+
+[node name="AboutOverlay" parent="." instance=ExtResource("9_about")]
+layout_mode = 1
 
 [node name="SetupWizard" parent="." instance=ExtResource("7_setup")]
 visible = false

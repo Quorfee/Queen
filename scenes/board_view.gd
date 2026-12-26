@@ -16,6 +16,20 @@ enum MapLayer { FACTIONS = 0, GRANARY = 1, SACRED_RESOURCES = 2 }
 
 const SQRT3 := 1.7320508075688772
 const TAP_SLOP_PX := 14.0
+
+## Painted board art (see scripts/art/). MAP_RECT is the area the relief map covers, in hex radii.
+const MAP_RECT := Rect2(-15.0, -6.75, 30.0, 30.0)
+const TILE_HALF_EXTENT := 1.15
+const TILE_COLS := 5
+const TILE_ROWS := 2
+const RIM_COLS := 5
+const REGION_NAMES := {
+	"Mediterranean Sea": Vector2(0.0, -2.9),
+	"Libya": Vector2(-9.2, 5.0),
+	"Levant": Vector2(8.8, 0.9),
+	"Punt": Vector2(5.0, 11.4),
+	"Nubia": Vector2(1.6, 19.4),
+}
 const MIN_ZOOM := 1.0
 const MAX_ZOOM := 4.0
 const EDGE_PAN_PX := 60.0 # Extra travel so edge Nomes can clear the zoom buttons
@@ -55,7 +69,14 @@ var _pulse_phase: float = 0.0
 var _flood_phase: float = 0.0
 var _popups: Array[Dictionary] = [] # [{nome_id, text, timer, max_time, is_major}]
 
+var _map_tex: Texture2D = preload("res://assets/art/board_map.webp")
+var _tiles_tex: Texture2D = preload("res://assets/art/hex_tiles.webp")
+var _rims_tex: Texture2D = preload("res://assets/art/hex_rims.webp")
+var _medallions_tex: Texture2D = preload("res://assets/art/medallions.webp")
+
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	resized.connect(func() -> void:
@@ -362,251 +383,291 @@ func _compute_layout() -> void:
 		var p: Vector2 = raw_pts[nome_id]
 		_hex_centers[nome_id] = view_center + (p - raw_center) * scaled_r
 
+func _raw_center(coord: Vector2i) -> Vector2:
+	return Vector2(SQRT3 * (float(coord.x) + float(coord.y) * 0.5), 1.5 * float(coord.y))
+
 func _draw() -> void:
-	var bg_col := ThemePalette.bg(dark_mode)
-	var ink_col := ThemePalette.ink(dark_mode)
-	var muted_col := ThemePalette.muted_ink(dark_mode)
-
-	draw_rect(Rect2(Vector2.ZERO, size), bg_col, true)
-
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.62, 0.45, 0.28), true)
 	if state == null:
 		return
 
 	_compute_layout()
+	if _hex_centers.is_empty():
+		return
 	var r: float = _hex_radius * _zoom
-	var font := ThemePalette.display_font()
-	var body_font := ThemePalette.body_font()
 	var season: SeasonConfig.Season = DeityRegistry.season_for_week(state.week)
-	var pulse_scale: float = 0.68 + 0.07 * sin(_pulse_phase)
-
-	# 1. Compass / region & frontier cartographic labels
-	var label_size := clampi(int(r * 0.32), 10, 14)
-	draw_string(font, Vector2(14, 20), "LOWER EGYPT · DELTA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
-	draw_string(font, Vector2(14, size.y - 10), "UPPER EGYPT · NUBIA", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, muted_col)
-	if size.x >= 320.0:
-		var side_size := clampi(int(r * 0.25), 9, 12)
-		draw_string(font, Vector2(14, size.y * 0.5), "LIBYA", HORIZONTAL_ALIGNMENT_LEFT, -1, side_size, muted_col)
-		var east_txt := "LEVANT · PUNT"
-		var east_dim := font.get_string_size(east_txt, HORIZONTAL_ALIGNMENT_RIGHT, -1, side_size)
-		draw_string(font, Vector2(size.x - east_dim.x - 14.0, size.y * 0.5), east_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, side_size, muted_col)
-
 	var is_flooded: bool = (season == SeasonConfig.Season.AKHET)
-	if is_flooded:
-		var flood_badge := "AKHET FLOOD · NILE LOCKED"
-		var b_size := clampi(int(r * 0.27), 9, 12)
-		var b_dim := body_font.get_string_size(flood_badge, HORIZONTAL_ALIGNMENT_RIGHT, -1, b_size)
-		var badge_rect := Rect2(size.x - b_dim.x - 24.0, 6.0, b_dim.x + 14.0, b_dim.y + 8.0)
-		draw_rect(badge_rect, ink_col, true)
-		draw_string(body_font, Vector2(badge_rect.position.x + 7.0, badge_rect.position.y + b_dim.y + 1.0), flood_badge, HORIZONTAL_ALIGNMENT_LEFT, -1, b_size, bg_col)
+	# Dusk tint so the board belongs to the night backdrop without losing legibility
+	var light := Color(0.60, 0.68, 0.92) if dark_mode else Color.WHITE
 
-	# 1b. Subtle Nile Valley & Delta under-wash beneath hex tiles
-	_draw_nile_system(r, ink_col, bg_col, is_flooded, true)
+	var any_id: StringName = _hex_centers.keys()[0]
+	var origin: Vector2 = _hex_centers[any_id] - _raw_center((state.nomes[any_id] as NomeData).axial_coord) * r
 
-	# 2. Draw hex tiles
+	# 1. Relief map of Egypt, locked to the hexes so it pans and zooms with them
+	_draw_relief_map(origin, r, light)
+	_draw_region_names(origin, r)
+
+	# 2. Terrain tiles, north to south so each tile's front edge overlaps correctly
+	var tile_light := light.lerp(Color.WHITE, 0.25)
+	for nome_id in state.nomes:
+		if _hex_centers.has(nome_id):
+			_draw_atlas(_tiles_tex, _tile_index(state.nomes[nome_id]), TILE_COLS, TILE_ROWS, _hex_centers[nome_id], r, tile_light)
+
+	# 3. The Nile, flowing across the tiles but under their rims
+	_draw_nile_system(r, light, is_flooded)
+
+	# 4. Map-layer tint, faction rim and highlights
 	for nome_id in state.nomes:
 		if not _hex_centers.has(nome_id):
 			continue
 		var nome: NomeData = state.nomes[nome_id]
-		var center: Vector2 = _hex_centers[nome_id]
-		var pts := _hex_polygon(center, r * 0.94)
-
 		if BoardGenerator.is_impassable(nome):
-			draw_colored_polygon(pts, ThemePalette.surface(dark_mode))
-			if nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP:
-				_draw_papyrus_marsh(center, r * 0.60, muted_col)
-			else:
-				_draw_desert_dunes(center, r * 0.60, muted_col)
-			if r >= 26.0:
-				var blk_lbl := "MARSH" if nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP else "DUNES"
-				var blk_sz := clampi(int(r * 0.20), 7, 10)
-				var blk_dim := body_font.get_string_size(blk_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, blk_sz)
-				draw_string(body_font, center + Vector2(-blk_dim.x * 0.5, r * 0.58), blk_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, blk_sz, muted_col)
-			_draw_polyline_closed(pts, muted_col, 1.4)
 			continue
-
-		var fill := ThemePalette.faction_fill(nome.owner_id, dark_mode)
-		var txt_col := ThemePalette.faction_text(nome.owner_id, dark_mode)
-		if map_layer == MapLayer.GRANARY:
-			var stressed: bool = (nome.granary <= 25 or nome.farmers < 45)
-			var weight: float = 0.86 if stressed else clampf(1.0 - float(nome.granary) / 140.0, 0.08, 0.52)
-			fill = bg_col.lerp(ink_col, weight)
-			txt_col = bg_col if weight >= 0.48 else ink_col
-		elif map_layer == MapLayer.SACRED_RESOURCES:
-			var special: bool = nome.is_religious_site or nome.supplied_resource != &""
-			var weight: float = 0.78 if nome.is_religious_site else (0.44 if nome.supplied_resource != &"" else 0.07)
-			fill = bg_col.lerp(ink_col, weight)
-			txt_col = bg_col if special and weight >= 0.44 else ink_col
-		draw_colored_polygon(pts, fill)
-
-		# Nile border inner rim (thickened & gently pulsing during Akhet inundation)
-		if nome.is_nile_border:
-			var flood_boost: float = 0.6 * sin(_flood_phase) if is_flooded else 0.0
-			var nile_width: float = (3.2 + flood_boost) if is_flooded else 1.7
-			var inner_pts := _hex_polygon(center, r * 0.80)
-			_draw_polyline_closed(inner_pts, txt_col.lerp(fill, 0.36 if is_flooded else 0.48), nile_width)
-
-		# Outer border
-		var border_w: float = 1.9
-		if nome_id == selected_nome_id:
-			border_w = 4.4
-		elif (not fortify_mode and nome_id in valid_targets) or (fortify_mode and nome_id in fortify_targets):
-			border_w = 3.4
-		_draw_polyline_closed(pts, ink_col, border_w)
-
-		# Target pulse ring (attack = solid pulsing ring, fortify = inner hex frame)
+		var center: Vector2 = _hex_centers[nome_id]
+		if map_layer != MapLayer.FACTIONS:
+			draw_colored_polygon(_hex_polygon(center + Vector2(0.0, -r * 0.05), r * 0.86), _layer_tint(nome))
+		_draw_atlas(_rims_tex, nome.owner_id if (nome.owner_id >= 0 and nome.owner_id <= 3) else 4, RIM_COLS, 1, center, r, tile_light)
+	for nome_id in state.nomes:
+		if not _hex_centers.has(nome_id):
+			continue
+		var pulse: float = 0.5 + 0.5 * sin(_pulse_phase)
 		if not fortify_mode and nome_id in valid_targets:
-			draw_arc(center, r * pulse_scale, 0.0, TAU, 24, txt_col, 2.3, true)
+			_draw_glow_ring(_hex_centers[nome_id], r, Color(1.0, 0.30, 0.12), 0.45 + 0.55 * pulse)
 		elif fortify_mode and nome_id in fortify_targets:
-			var fort_pts := _hex_polygon(center, r * pulse_scale)
-			_draw_polyline_closed(fort_pts, txt_col, 2.3)
+			_draw_glow_ring(_hex_centers[nome_id], r, Color(0.35, 1.0, 0.55), 0.45 + 0.55 * pulse)
+	if _hex_centers.has(selected_nome_id):
+		_draw_glow_ring(_hex_centers[selected_nome_id], r, Color(1.0, 0.90, 0.50), 1.0)
 
-		# Landmark glyphs: Stepped Pyramid (Giza/Memphis), Sacred Diamond, or Oasis Palm
-		if nome.id == &"giza" or nome.id == &"memphis":
-			var p_c := center + Vector2(0, -r * 0.56)
-			var pw := r * 0.22
-			var ph := r * 0.16
-			draw_colored_polygon(PackedVector2Array([
-				p_c + Vector2(0, -ph), p_c + Vector2(pw, ph * 0.7), p_c + Vector2(-pw, ph * 0.7)
-			]), txt_col)
-		elif nome.is_religious_site:
-			var d_c := center + Vector2(0, -r * 0.58)
-			var ds := r * 0.13
-			draw_colored_polygon(PackedVector2Array([
-				d_c + Vector2(0, -ds), d_c + Vector2(ds, 0),
-				d_c + Vector2(0, ds), d_c + Vector2(-ds, 0)
-			]), txt_col)
-		elif nome.terrain == NomeData.Terrain.OASIS:
-			_draw_oasis_emblem(center + Vector2(0, -r * 0.54), r * 0.17, txt_col)
+	# 5. Troop medallions, names and markers
+	for nome_id in state.nomes:
+		if _hex_centers.has(nome_id):
+			_draw_nome_marks(state.nomes[nome_id], _hex_centers[nome_id], r)
 
-		# Coastal port wave crest on top-right edge
-		if nome.terrain == NomeData.Terrain.COAST:
-			_draw_port_wave(center + Vector2(r * 0.40, -r * 0.34), r * 0.16, txt_col)
+	if is_flooded:
+		_draw_flood_badge(r)
+	_draw_armed_target(r)
+	_draw_flash(r)
+	_draw_popups(r)
 
-		# Border nation small square marker on bottom-left
-		if nome.border_nation_id != &"":
-			var b_pos := center + Vector2(-r * 0.42, r * 0.34)
-			var bs := maxf(3.0, r * 0.10)
-			draw_rect(Rect2(b_pos - Vector2(bs, bs) * 0.5, Vector2(bs, bs)), txt_col, false, 1.5)
+func _draw_relief_map(origin: Vector2, r: float, light: Color) -> void:
+	# The texture is mirrored past its edges so very wide windows never show a seam.
+	var top_left := (Vector2.ZERO - origin) / r
+	var src := Rect2((top_left - MAP_RECT.position) / MAP_RECT.size * _map_tex.get_size(), size / r / MAP_RECT.size * _map_tex.get_size())
+	draw_texture_rect_region(_map_tex, Rect2(Vector2.ZERO, size), src, light)
 
-		# Center primary metric (Troops / Granary / Sacred+Resource code)
-		var main_font_size := clampi(int(r * (0.50 if map_layer == MapLayer.FACTIONS else 0.40)), 10, 24)
-		var main_str := str(nome.troops)
-		var sub_str := ThemePalette.faction_sigil(nome.owner_id)
-		if map_layer == MapLayer.GRANARY:
-			main_str = "G%d" % nome.granary
-			sub_str = "F%d%s" % [nome.farmers, "!" if (nome.granary <= 25 or nome.farmers < 45) else ""]
-		elif map_layer == MapLayer.SACRED_RESOURCES:
-			var r_code := _resource_code(nome.supplied_resource)
-			if nome.is_religious_site and r_code != "":
-				main_str = "R%d" % nome.religious_value
-				sub_str = r_code
-			elif nome.is_religious_site:
-				main_str = "R%d" % nome.religious_value
-				sub_str = "SAC"
-			elif r_code != "":
-				main_str = r_code
-				sub_str = "F%d" % nome.base_fertility
-			else:
-				main_str = "%d" % nome.base_fertility
-				sub_str = ThemePalette.faction_sigil(nome.owner_id)
+func _draw_region_names(origin: Vector2, r: float) -> void:
+	var font := ThemePalette.display_font()
+	var font_size := clampi(int(r * 0.52), 10, 46)
+	var faded := clampf(1.15 - _zoom * 0.18, 0.45, 0.9)
+	for label in REGION_NAMES:
+		var words: String = label
+		var dim := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		var pos: Vector2 = origin + (REGION_NAMES[label] as Vector2) * r - Vector2(dim.x * 0.5, 0.0)
+		draw_string_outline(font, pos, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, font_size / 6), Color(ThemePalette.NIGHT_INK, faded * 0.6))
+		draw_string(font, pos, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1.0, 0.94, 0.78, faded))
 
-		var t_size := font.get_string_size(main_str, HORIZONTAL_ALIGNMENT_CENTER, -1, main_font_size)
-		draw_string(font, center + Vector2(-t_size.x * 0.5, t_size.y * 0.25), main_str, HORIZONTAL_ALIGNMENT_LEFT, -1, main_font_size, txt_col)
+func _draw_atlas(atlas: Texture2D, index: int, cols: int, rows: int, center: Vector2, r: float, tint: Color) -> void:
+	var cell := atlas.get_size() / Vector2(cols, rows)
+	var half := r * TILE_HALF_EXTENT
+	var src := Rect2(Vector2(float(index % cols), float(index / cols)) * cell, cell)
+	draw_texture_rect_region(atlas, Rect2(center - Vector2(half, half), Vector2(half, half) * 2.0), src, tint)
 
-		if sub_str != "":
-			var sig_size := clampi(int(r * 0.27), 8, 12)
-			var s_dim := font.get_string_size(sub_str, HORIZONTAL_ALIGNMENT_CENTER, -1, sig_size)
-			draw_string(font, center + Vector2(-s_dim.x * 0.5, r * 0.56), sub_str, HORIZONTAL_ALIGNMENT_LEFT, -1, sig_size, txt_col)
+static func _tile_index(nome: NomeData) -> int:
+	if nome.id == &"giza" or nome.id == &"memphis":
+		return 7
+	match nome.terrain:
+		NomeData.Terrain.DELTA_MARSH:
+			return 9 if nome.is_religious_site else 1
+		NomeData.Terrain.COAST:
+			return 2
+		NomeData.Terrain.ARID_BORDER:
+			return 3
+		NomeData.Terrain.OASIS:
+			return 4
+		NomeData.Terrain.IMPASSABLE_DESERT:
+			return 5
+		NomeData.Terrain.IMPASSABLE_SWAMP:
+			return 6
+		_:
+			return 8 if nome.is_religious_site else 0
 
-		# Abbreviated Nome label
+static func _is_hungry(nome: NomeData) -> bool:
+	return nome.granary <= 25 or nome.farmers < 45
+
+func _layer_tint(nome: NomeData) -> Color:
+	if map_layer == MapLayer.GRANARY:
+		if _is_hungry(nome):
+			return Color(0.80, 0.08, 0.04, 0.62)
+		return Color(0.95, 0.62, 0.10, 0.55).lerp(Color(0.10, 0.62, 0.18, 0.55), clampf((float(nome.granary) - 30.0) / 70.0, 0.0, 1.0))
+	if nome.is_religious_site:
+		return Color(1.0, 0.76, 0.16, 0.55)
+	if nome.supplied_resource != &"":
+		return Color(0.08, 0.66, 0.70, 0.55)
+	return Color(0.10, 0.06, 0.04, 0.55)
+
+func _draw_glow_ring(center: Vector2, r: float, col: Color, strength: float) -> void:
+	var c := center + Vector2(0.0, -r * 0.06)
+	for layer in [[0.30, 0.16], [0.19, 0.28], [0.09, 0.95]]:
+		_draw_polyline_closed(_hex_polygon(c, r * 0.93), Color(col, float(layer[1]) * strength), maxf(1.5, r * float(layer[0])))
+	_draw_polyline_closed(_hex_polygon(c, r * 0.93), Color(1.0, 1.0, 0.92, strength), maxf(1.0, r * 0.03))
+
+func _draw_outlined(font: Font, center: Vector2, text: String, font_size: int, col: Color, outline: Color, width: int) -> void:
+	var dim := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var pos := center + Vector2(-dim.x * 0.5, (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5)
+	if width > 0:
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, width, outline)
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
+
+func _draw_nome_marks(nome: NomeData, center: Vector2, r: float) -> void:
+	var font := ThemePalette.display_font()
+	var body := ThemePalette.body_font()
+	var cream := Color(1.0, 0.95, 0.82)
+	var dark := Color(ThemePalette.NIGHT_INK, 0.92)
+	var name_size := clampi(int(r * 0.21), 7, 18)
+	var name_text := nome.display_name if r >= 60.0 else nome.display_name.left(8)
+	if BoardGenerator.is_impassable(nome):
 		if r >= 27.0:
-			var nm_size := clampi(int(r * 0.23), 7, 11)
-			var short_name := nome.display_name.left(8)
-			var n_dim := body_font.get_string_size(short_name, HORIZONTAL_ALIGNMENT_CENTER, -1, nm_size)
-			draw_string(body_font, center + Vector2(-n_dim.x * 0.5, -r * 0.28), short_name, HORIZONTAL_ALIGNMENT_LEFT, -1, nm_size, txt_col)
+			_draw_outlined(body, center + Vector2(0.0, r * 0.52), name_text if r >= 60.0 else ("Marsh" if nome.terrain == NomeData.Terrain.IMPASSABLE_SWAMP else "Dunes"), name_size, Color(cream, 0.85), dark, maxi(2, name_size / 4))
+		return
 
-		# Low-granary / famine warning dot on bottom-right
-		if nome.owner_id >= 0 and (nome.granary <= 20 or nome.farmers < 40):
-			draw_circle(center + Vector2(r * 0.42, r * 0.36), maxf(3.0, r * 0.10), txt_col)
+	var main_str := str(nome.troops)
+	var sub_str := ThemePalette.faction_sigil(nome.owner_id)
+	if map_layer == MapLayer.GRANARY:
+		main_str = "G%d" % nome.granary
+		sub_str = "F%d%s" % [nome.farmers, "!" if _is_hungry(nome) else ""]
+	elif map_layer == MapLayer.SACRED_RESOURCES:
+		var r_code := _resource_code(nome.supplied_resource)
+		if nome.is_religious_site:
+			main_str = "R%d" % nome.religious_value
+			sub_str = r_code if r_code != "" else "SAC"
+		elif r_code != "":
+			main_str = r_code
+			sub_str = "F%d" % nome.base_fertility
+		else:
+			main_str = "%d" % nome.base_fertility
 
-	# 3. Smoothed Nile River & 3 Delta Channels overlay with Akhet inundation shimmer
-	_draw_nile_system(r, ink_col, bg_col, is_flooded, false)
+	# Enamelled medallion carrying the main number
+	# Zoomed right out, the number matters more than the scenery, so the medallion grows
+	var far: float = clampf((28.0 - r) / 12.0, 0.0, 1.0)
+	var med_c := center + Vector2(0.0, r * lerpf(0.13, 0.0, far))
+	var med_r := r * lerpf(0.335, 0.60, far)
+	var owner_slot: int = nome.owner_id if (nome.owner_id >= 0 and nome.owner_id <= 3) else 4
+	draw_circle(med_c + Vector2(0.0, r * 0.05), med_r * 1.04, Color(0.05, 0.02, 0.0, 0.38), true, -1.0, true)
+	_draw_atlas(_medallions_tex, owner_slot, RIM_COLS, 1, med_c, med_r, Color.WHITE if owner_slot < 4 else Color(1.0, 0.90, 0.72))
+	var txt_col := ThemePalette.faction_text(nome.owner_id)
+	var main_size := clampi(int(med_r * (1.22 if main_str.length() <= 2 else 0.92)), 9, 44)
+	_draw_outlined(font, med_c, main_str, main_size, txt_col, dark, maxi(2, main_size / 7) if owner_slot < 4 else 0)
 
-	# 3b. Armed 2-Tap target-lock aim arrow & crosshair reticle
-	if not fortify_mode and armed_target_id != &"" and selected_nome_id != &"" and _hex_centers.has(selected_nome_id) and _hex_centers.has(armed_target_id):
-		var src_pt: Vector2 = _hex_centers[selected_nome_id]
-		var dst_pt: Vector2 = _hex_centers[armed_target_id]
-		var dir: Vector2 = (dst_pt - src_pt).normalized()
-		var perp := Vector2(-dir.y, dir.x)
-		var start_pt: Vector2 = src_pt + dir * (r * 0.42)
-		var end_pt: Vector2 = dst_pt - dir * (r * 0.46)
-		draw_line(start_pt, end_pt, bg_col, maxf(4.6, r * 0.14), true)
-		draw_line(start_pt, end_pt, ink_col, maxf(2.6, r * 0.08), true)
-		var head_len := r * 0.28
+	# Sigil plate hanging from the medallion
+	if sub_str != "" and r >= 20.0:
+		var sig_size := clampi(int(r * 0.24), 8, 20)
+		var dim := font.get_string_size(sub_str, HORIZONTAL_ALIGNMENT_LEFT, -1, sig_size)
+		var plate_c := med_c + Vector2(0.0, r * 0.38)
+		var plate := Rect2(plate_c - Vector2(dim.x * 0.5 + r * 0.09, r * 0.13), Vector2(dim.x + r * 0.18, r * 0.26))
+		draw_rect(plate, Color(0.13, 0.07, 0.03, 0.94), true)
+		draw_rect(plate, Color(0.93, 0.72, 0.32), false, maxf(1.0, r * 0.025))
+		_draw_outlined(font, plate_c, sub_str, sig_size, Color(1.0, 0.88, 0.58), dark, 0)
+
+	if r >= 27.0:
+		_draw_outlined(body, center + Vector2(0.0, r * (0.74 if sub_str != "" else 0.60)), name_text, name_size, cream, dark, maxi(2, name_size / 4))
+
+	# Gilded markers down the sides, matching the legend: sacred, port, border, low grain
+	if r < 20.0:
+		return
+	var gilt := Color(1.0, 0.84, 0.42)
+	var mark := maxf(3.0, r * 0.10)
+	if nome.is_religious_site:
+		var c := center + Vector2(-r * 0.58, -r * 0.12)
+		for step in [[1.55, dark], [1.0, gilt]]:
+			var m: float = mark * float(step[0])
+			if nome.id == &"giza" or nome.id == &"memphis":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -m), c + Vector2(m, m * 0.8), c + Vector2(-m, m * 0.8)]), step[1])
+			else:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -m), c + Vector2(m, 0), c + Vector2(0, m), c + Vector2(-m, 0)]), step[1])
+	if nome.border_nation_id != &"":
+		var c := center + Vector2(-r * 0.58, r * 0.20)
+		draw_rect(Rect2(c - Vector2(mark, mark) * 1.1, Vector2(mark, mark) * 2.2), dark, true)
+		draw_rect(Rect2(c - Vector2(mark, mark) * 0.7, Vector2(mark, mark) * 1.4), gilt, false, maxf(1.2, mark * 0.35))
+	if nome.terrain == NomeData.Terrain.COAST:
+		_draw_port_wave(center + Vector2(r * 0.58, -r * 0.10), r * 0.15, dark, 2.2)
+		_draw_port_wave(center + Vector2(r * 0.58, -r * 0.10), r * 0.15, Color(0.72, 0.96, 1.0), 1.0)
+	if nome.owner_id >= 0 and (nome.granary <= 20 or nome.farmers < 40):
+		var c := center + Vector2(r * 0.58, r * 0.22)
+		draw_circle(c, mark * 1.5, cream, true, -1.0, true)
+		draw_circle(c, mark * 1.15, Color(0.84, 0.10, 0.05), true, -1.0, true)
+
+func _draw_flood_badge(r: float) -> void:
+	var font := ThemePalette.body_font()
+	var text := "AKHET FLOOD · NILE LOCKED"
+	var fs := clampi(int(r * 0.27), 10, 13)
+	var dim := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var box := Rect2(size.x - dim.x - 26.0, 8.0, dim.x + 18.0, dim.y + 8.0)
+	draw_rect(box, Color(0.03, 0.17, 0.30, 0.90), true)
+	draw_rect(box, Color(0.93, 0.72, 0.32), false, 1.5)
+	draw_string(font, box.position + Vector2(9.0, 4.0 + font.get_ascent(fs)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.86, 0.97, 1.0))
+
+func _draw_arrow(from_pt: Vector2, to_pt: Vector2, r: float, alpha: float) -> void:
+	var dir := (to_pt - from_pt).normalized()
+	var perp := Vector2(-dir.y, dir.x)
+	var head := r * 0.30
+	for step in [[0.10, Color(0.16, 0.03, 0.01, alpha)], [0.0, Color(1.0, 0.36, 0.14, alpha)]]:
+		var grow: float = float(step[0]) * r
+		var col: Color = step[1]
+		draw_line(from_pt, to_pt - dir * head * 0.8, col, maxf(2.6, r * 0.09) + grow, true)
 		draw_colored_polygon(PackedVector2Array([
-			end_pt + dir * (head_len * 0.35),
-			end_pt - dir * (head_len * 0.75) + perp * (head_len * 0.55),
-			end_pt - dir * (head_len * 0.75) - perp * (head_len * 0.55),
-		]), ink_col)
-		var lock_r: float = r * (0.76 + 0.05 * sin(_pulse_phase * 1.4))
-		draw_arc(dst_pt, lock_r, 0.0, TAU, 28, bg_col, 4.4, true)
-		draw_arc(dst_pt, lock_r, 0.0, TAU, 28, ink_col, 2.4, true)
+			to_pt + dir * (head * 0.35 + grow),
+			to_pt - dir * (head * 0.85 + grow * 0.5) + perp * (head * 0.60 + grow * 0.8),
+			to_pt - dir * (head * 0.85 + grow * 0.5) - perp * (head * 0.60 + grow * 0.8),
+		]), col)
+
+func _draw_armed_target(r: float) -> void:
+	if fortify_mode or armed_target_id == &"" or not _hex_centers.has(selected_nome_id) or not _hex_centers.has(armed_target_id):
+		return
+	var src_pt: Vector2 = _hex_centers[selected_nome_id]
+	var dst_pt: Vector2 = _hex_centers[armed_target_id]
+	var dir: Vector2 = (dst_pt - src_pt).normalized()
+	_draw_arrow(src_pt + dir * (r * 0.42), dst_pt - dir * (r * 0.50), r, 1.0)
+	var lock_r: float = r * (0.62 + 0.05 * sin(_pulse_phase * 1.4))
+	for step in [[4.6, Color(0.16, 0.03, 0.01, 0.9)], [2.4, Color(1.0, 0.80, 0.36)]]:
+		draw_arc(dst_pt, lock_r, 0.0, TAU, 40, step[1], float(step[0]), true)
 		for ang in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var v := Vector2(cos(ang), sin(ang))
-			draw_line(dst_pt + v * (lock_r - r * 0.12), dst_pt + v * (lock_r + r * 0.14), ink_col, 2.2, true)
+			draw_line(dst_pt + v * (lock_r - r * 0.12), dst_pt + v * (lock_r + r * 0.14), step[1], float(step[0]), true)
 
-	# 4. Animated march/attack arrow and heroic expanding shockwave ring
-	if _flash_timer > 0.0 and _hex_centers.has(_flash_nome_id):
-		var progress: float = clampf(1.0 - (_flash_timer / 0.75), 0.0, 1.0)
-		var ring_col := ink_col
-		ring_col.a = clampf(1.0 - progress, 0.0, 1.0)
-		var dst_pt: Vector2 = _hex_centers[_flash_nome_id]
+func _draw_flash(r: float) -> void:
+	if _flash_timer <= 0.0 or not _hex_centers.has(_flash_nome_id):
+		return
+	var progress: float = clampf(1.0 - (_flash_timer / 0.75), 0.0, 1.0)
+	var fade: float = 1.0 - progress
+	var dst_pt: Vector2 = _hex_centers[_flash_nome_id]
+	if _flash_from_id != &"" and _hex_centers.has(_flash_from_id):
+		var src_pt: Vector2 = _hex_centers[_flash_from_id]
+		var tip := src_pt.lerp(dst_pt, minf(1.0, progress * 1.6))
+		if tip.distance_to(src_pt) > r * 0.4:
+			_draw_arrow(src_pt, tip, r, fade)
+	draw_circle(dst_pt, r * (0.35 + progress * 0.75), Color(1.0, 0.72, 0.28, fade * 0.30), true, -1.0, true)
+	draw_arc(dst_pt, r * (0.45 + progress * 0.95), 0.0, TAU, 40, Color(1.0, 0.88, 0.50, fade), maxf(3.0, r * 0.09), true)
+	draw_arc(dst_pt, r * (0.28 + progress * 1.22), 0.0, TAU, 40, Color(1.0, 0.45, 0.16, fade * 0.6), maxf(1.8, r * 0.05), true)
 
-		if _flash_from_id != &"" and _hex_centers.has(_flash_from_id):
-			var src_pt: Vector2 = _hex_centers[_flash_from_id]
-			var tip_pt: Vector2 = src_pt.lerp(dst_pt, minf(1.0, progress * 1.6))
-			draw_line(src_pt, tip_pt, ring_col, maxf(2.5, r * 0.10), true)
-			var dir := (dst_pt - src_pt).normalized()
-			var perp := Vector2(-dir.y, dir.x)
-			var head_len := r * 0.28
-			draw_colored_polygon(PackedVector2Array([
-				tip_pt,
-				tip_pt - dir * head_len + perp * (head_len * 0.55),
-				tip_pt - dir * head_len - perp * (head_len * 0.55),
-			]), ring_col)
-
-		var ring_r: float = r * (0.45 + progress * 0.95)
-		draw_arc(dst_pt, ring_r, 0.0, TAU, 32, ring_col, 3.2, true)
-		var echo_r: float = r * (0.28 + progress * 1.22)
-		var echo_col := ring_col
-		echo_col.a *= 0.52
-		draw_arc(dst_pt, echo_r, 0.0, TAU, 32, echo_col, 1.8, true)
-
-	# 5. Floating combat & civic callout pills ("CAPTURED!", "-2/-1", "+1 MON", "RAID!")
-	if not _popups.is_empty():
-		var pop_font: Font = ThemePalette.display_font()
-		var pop_sz: int = clampi(int(r * 0.32), 11, 16)
-		for pop in _popups:
-			var nid: StringName = pop["nome_id"]
-			if not _hex_centers.has(nid):
-				continue
-			var max_t: float = maxf(0.01, float(pop["max_time"]))
-			var t_left: float = clampf(float(pop["timer"]), 0.0, max_t)
-			var prog: float = 1.0 - (t_left / max_t)
-			var alpha: float = clampf(1.0 - maxf(0.0, (prog - 0.55) / 0.45), 0.0, 1.0)
-			var txt: String = String(pop["text"])
-			var is_major: bool = bool(pop["is_major"])
-			var base_pt: Vector2 = _hex_centers[nid] - Vector2(0.0, r * 0.58 + prog * (r * 0.72))
-			var sz_px: Vector2 = pop_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pop_sz)
-			var pad := Vector2(8.0, 4.0)
-			var box := Rect2(base_pt - (sz_px * 0.5) - pad, sz_px + pad * 2.0)
-			var pill_bg := ink_col if is_major else bg_col
-			var pill_fg := bg_col if is_major else ink_col
-			pill_bg.a = alpha * 0.94
-			pill_fg.a = alpha
-			draw_rect(box, pill_bg, true)
-			draw_rect(box, pill_fg, false, 1.6)
-			draw_string(pop_font, Vector2(box.position.x + pad.x, box.position.y + pad.y + sz_px.y * 0.80), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pop_sz, pill_fg)
+## Floating combat and civic callouts ("CAPTURED!", "-2/-1", "+1 MON", "RAID!")
+func _draw_popups(r: float) -> void:
+	var font: Font = ThemePalette.display_font()
+	var fs: int = clampi(int(r * 0.32), 11, 20)
+	for pop in _popups:
+		var nid: StringName = pop["nome_id"]
+		if not _hex_centers.has(nid):
+			continue
+		var max_t: float = maxf(0.01, float(pop["max_time"]))
+		var prog: float = 1.0 - clampf(float(pop["timer"]), 0.0, max_t) / max_t
+		var alpha: float = clampf(1.0 - maxf(0.0, (prog - 0.55) / 0.45), 0.0, 1.0)
+		var txt: String = String(pop["text"])
+		var is_major: bool = bool(pop["is_major"])
+		var base_pt: Vector2 = _hex_centers[nid] - Vector2(0.0, r * 0.58 + prog * (r * 0.72))
+		var dim: Vector2 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var box := Rect2(base_pt - dim * 0.5 - Vector2(9.0, 4.0), dim + Vector2(18.0, 8.0))
+		draw_rect(box, Color(0.05, 0.16, 0.44, alpha * 0.95) if is_major else Color(0.93, 0.82, 0.60, alpha * 0.95), true)
+		draw_rect(box, Color(0.95, 0.74, 0.32, alpha), false, 1.8)
+		_draw_outlined(font, base_pt, txt, fs, Color(ThemePalette.GILT if is_major else ThemePalette.PAPYRUS_INK, alpha), Color.TRANSPARENT, 0)
 
 static func smooth_polyline(pts: PackedVector2Array, subdivisions: int = 2) -> PackedVector2Array:
 	if pts.size() < 3 or subdivisions <= 0:
@@ -629,9 +690,9 @@ func _collect_path(ids: Array[StringName]) -> PackedVector2Array:
 	for id in ids:
 		if _hex_centers.has(id):
 			pts.append(_hex_centers[id])
-	return smooth_polyline(pts, 2)
+	return smooth_polyline(pts, 4)
 
-func _draw_nile_system(r: float, ink_col: Color, bg_col: Color, flooded: bool, is_underlayer: bool) -> void:
+func _draw_nile_system(r: float, light: Color, flooded: bool) -> void:
 	var main_spine: Array[StringName] = [
 		&"philae", &"kom_ombo", &"thebes", &"dendera", &"abydos",
 		&"akhetaten", &"cynopolis", &"herakleopolis", &"memphis", &"athribis"
@@ -639,41 +700,23 @@ func _draw_nile_system(r: float, ink_col: Color, bg_col: Color, flooded: bool, i
 	var delta_west: Array[StringName] = [&"athribis", &"sais", &"buto", &"canopus"]
 	var delta_mid: Array[StringName] = [&"athribis", &"busiris", &"mendes"]
 	var delta_east: Array[StringName] = [&"athribis", &"heliopolis", &"bubastis", &"tanis"]
-
 	var branches: Array[Dictionary] = [
-		{"pts": _collect_path(main_spine), "scale": 1.0},
-		{"pts": _collect_path(delta_west), "scale": 0.68},
+		{"pts": _collect_path(delta_west), "scale": 0.72},
 		{"pts": _collect_path(delta_mid), "scale": 0.72},
-		{"pts": _collect_path(delta_east), "scale": 0.68},
+		{"pts": _collect_path(delta_east), "scale": 0.72},
+		{"pts": _collect_path(main_spine), "scale": 1.0},
 	]
-
-	var shimmer: float = 0.08 * sin(_flood_phase) if flooded else 0.0
-	for br in branches:
-		var pts: PackedVector2Array = br["pts"]
-		if pts.size() < 2:
-			continue
-		var s: float = float(br["scale"])
-		if is_underlayer:
-			var wash_col := ink_col.lerp(bg_col, 0.72)
-			wash_col.a = (0.34 + shimmer) if flooded else 0.20
-			draw_polyline(pts, wash_col, maxf(6.0, r * (0.46 if flooded else 0.30) * s), true)
-		else:
-			var bank_col := ink_col
-			bank_col.a = (0.36 + shimmer * 0.5) if flooded else 0.22
-			var core_col := bg_col.lerp(ink_col, 0.25)
-			core_col.a = (0.50 + shimmer) if flooded else 0.28
-			var outer_w: float = maxf(3.2, r * (0.17 if flooded else 0.11) * s)
-			var inner_w: float = maxf(1.6, outer_w * 0.52)
-			draw_polyline(pts, bank_col, outer_w, true)
-			draw_polyline(pts, core_col, inner_w, true)
-
-			# Subtle flood crest ripples along the main Nile channel during Akhet
-			if flooded and s >= 0.95:
-				var ripple_col := bg_col
-				ripple_col.a = 0.38 + 0.16 * sin(_flood_phase)
-				for idx in range(2, pts.size() - 2, 4):
-					var p: Vector2 = pts[idx]
-					draw_arc(p, r * (0.14 + 0.04 * sin(_flood_phase + float(idx))), 0.2, PI - 0.2, 8, ripple_col, 1.3, true)
+	var swell: float = (1.75 + 0.10 * sin(_flood_phase)) if flooded else 1.0
+	# Silt bank, deep water, then a lit centre; drawn layer by layer so the branches join cleanly
+	for layer in [[0.32, Color(0.13, 0.17, 0.05, 0.55)], [0.26, Color(0.10, 0.20, 0.13)], [0.22, Color(0.04, 0.22, 0.30)], [0.15, Color(0.06, 0.29, 0.38)], [0.08, Color(0.10, 0.36, 0.45)], [0.025, Color(0.50, 0.76, 0.80, 0.28)]]:
+		for br in branches:
+			var pts: PackedVector2Array = br["pts"]
+			if pts.size() >= 2:
+				draw_polyline(pts, (layer[1] as Color) * light, maxf(1.0, r * float(layer[0]) * float(br["scale"]) * swell), true)
+	if flooded:
+		var spine: PackedVector2Array = branches[3]["pts"]
+		for idx in range(6, spine.size() - 6, 16):
+			draw_arc(spine[idx], r * (0.14 + 0.04 * sin(_flood_phase + float(idx))), 0.2, PI - 0.2, 8, Color(0.80, 0.96, 1.0, 0.45 + 0.20 * sin(_flood_phase)), 1.4, true)
 
 func _hex_polygon(center: Vector2, radius: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -688,45 +731,10 @@ func _draw_polyline_closed(pts: PackedVector2Array, col: Color, width: float) ->
 		closed.append(pts[0])
 	draw_polyline(closed, col, width, true)
 
-func _draw_desert_dunes(center: Vector2, half: float, col: Color) -> void:
-	# Three layered crescent sand dune ridges
-	for row in range(-1, 2):
-		var y_off: float = float(row) * (half * 0.44) - half * 0.08
-		var ridge := PackedVector2Array([
-			center + Vector2(-half * 0.78, y_off + half * 0.14),
-			center + Vector2(-half * 0.28, y_off - half * 0.16),
-			center + Vector2(half * 0.18, y_off + half * 0.12),
-			center + Vector2(half * 0.72, y_off - half * 0.12),
-		])
-		draw_polyline(smooth_polyline(ridge, 1), col, 1.5, true)
-
-func _draw_papyrus_marsh(center: Vector2, half: float, col: Color) -> void:
-	# Water ripples at base + 3 papyrus stalks with fanned umbel crowns
-	draw_line(center + Vector2(-half * 0.70, half * 0.24), center + Vector2(half * 0.70, half * 0.24), col, 1.3, true)
-	draw_line(center + Vector2(-half * 0.48, half * 0.40), center + Vector2(half * 0.48, half * 0.40), col, 1.1, true)
-	for x_mul in [-0.36, 0.0, 0.36]:
-		var sx: float = center.x + half * x_mul
-		var top_y: float = center.y - half * (0.38 if absf(x_mul) < 0.1 else 0.24)
-		var bot_y: float = center.y + half * 0.22
-		draw_line(Vector2(sx, bot_y), Vector2(sx, top_y), col, 1.4, true)
-		draw_line(Vector2(sx, top_y), Vector2(sx - half * 0.14, top_y - half * 0.14), col, 1.2, true)
-		draw_line(Vector2(sx, top_y), Vector2(sx, top_y - half * 0.18), col, 1.2, true)
-		draw_line(Vector2(sx, top_y), Vector2(sx + half * 0.14, top_y - half * 0.14), col, 1.2, true)
-
-func _draw_oasis_emblem(pos: Vector2, sz: float, col: Color) -> void:
-	# Spring basin arc + crossed desert palm fronds
-	draw_arc(pos + Vector2(0.0, sz * 0.35), sz * 0.72, 0.15, PI - 0.15, 10, col, 1.3, true)
-	draw_line(pos + Vector2(0.0, sz * 0.30), pos + Vector2(0.0, -sz * 0.40), col, 1.4, true)
-	draw_line(pos + Vector2(0.0, -sz * 0.35), pos + Vector2(-sz * 0.60, -sz * 0.65), col, 1.2, true)
-	draw_line(pos + Vector2(0.0, -sz * 0.35), pos + Vector2(sz * 0.60, -sz * 0.65), col, 1.2, true)
-
-func _draw_port_wave(pos: Vector2, sz: float, col: Color) -> void:
-	# Compact two-crest maritime wave for Mediterranean / Red Sea ports
-	var wave := PackedVector2Array([
-		pos + Vector2(-sz * 0.85, 0.0),
-		pos + Vector2(-sz * 0.42, -sz * 0.45),
-		pos + Vector2(0.0, 0.0),
-		pos + Vector2(sz * 0.42, -sz * 0.45),
-		pos + Vector2(sz * 0.85, 0.0),
-	])
-	draw_polyline(wave, col, 1.4, true)
+func _draw_port_wave(pos: Vector2, sz: float, col: Color, thickness: float) -> void:
+	# Compact two-crest maritime wave for Mediterranean and Red Sea ports
+	var wave := PackedVector2Array()
+	for i in range(13):
+		var t := float(i) / 12.0
+		wave.append(pos + Vector2((t * 2.0 - 1.0) * sz, -absf(sin(t * TAU)) * sz * 0.55))
+	draw_polyline(wave, col, maxf(1.6, sz * 0.24) * thickness, true)

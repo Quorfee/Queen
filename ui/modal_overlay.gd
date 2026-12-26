@@ -8,7 +8,7 @@ extends CenterContainer
 signal fitted
 
 const EDGE_GAP := 12
-const SCRIM_COLOR := Color(0.0, 0.0, 0.0, 0.55)
+const SCRIM_COLOR := Color(0.07, 0.035, 0.01, 0.55)
 
 @export var max_panel_width: float = 460.0
 
